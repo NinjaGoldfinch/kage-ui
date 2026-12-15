@@ -320,6 +320,18 @@ describe('the cluster tooltip', () => {
 		expect(seeks).toEqual([90]);
 	});
 
+	it('seeks to the first marker, not the glyph\'s centre, when a cluster is pressed', () => {
+		const seeks: number[] = [];
+		const el = render({
+			markers: [marker({ videoTimeS: 90 }), marker({ kind: 'death', videoTimeS: 94 })],
+			onseek: (t: number) => seeks.push(t)
+		});
+		widen(el);
+		expect(el.querySelectorAll('.marker-glyph')).toHaveLength(1);
+		el.querySelector<HTMLButtonElement>('.marker-glyph')?.click();
+		expect(seeks).toEqual([90]);
+	});
+
 	it('leaves Space to the player once it has been clicked', () => {
 		// A clicked glyph keeps focus, and a focused button takes Space for
 		// itself: without the mark, Space pressed it again and snapped the

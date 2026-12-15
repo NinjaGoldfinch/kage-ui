@@ -66,22 +66,28 @@ describe('rendering on the server', () => {
 			render: () => `<i>${arg().fraction(60)}</i>`
 		}));
 		const noop = () => {};
+		// `render` is lazy: nothing runs until `body` is read, so each is read
+		// here, inside the trap.
 		withTrappedGlobals(() => {
-			render(Timeline, {
-				props: {
-					...base,
-					onmetric: noop,
-					onseek: noop,
-					onscrub: noop,
-					onscrubstart: noop,
-					layer
-				}
-			});
-			render(Timeline, { props: base });
-			render(Timeline, { props: { ...base, side: null } });
-			render(MarkerTimes, { props: { marker: { kind: 'kill', videoTimeS: 5, gameTimeS: 9 } } });
-			render(ReviewIcon, { props: { name: 'skull' } });
-			render(Select, { props: { children } });
+			const bodies = [
+				render(Timeline, {
+					props: {
+						...base,
+						onmetric: noop,
+						onseek: noop,
+						onscrub: noop,
+						onscrubstart: noop,
+						layer
+					}
+				}).body,
+				render(Timeline, { props: base }).body,
+				render(Timeline, { props: { ...base, side: null } }).body,
+				render(MarkerTimes, { props: { marker: { kind: 'kill', videoTimeS: 5, gameTimeS: 9 } } })
+					.body,
+				render(ReviewIcon, { props: { name: 'skull' } }).body,
+				render(Select, { props: { children } }).body
+			];
+			for (const body of bodies) expect(body).toContain('<');
 		});
 	});
 });
