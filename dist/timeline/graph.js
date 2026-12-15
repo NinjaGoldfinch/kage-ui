@@ -5,7 +5,7 @@
  * component renders one of five things instead of reaching into several
  * elements to undo what the last call did.
  */
-import { formatSigned, formatSignedGold } from './format.js';
+import { formatSigned, formatSignedGold, formatTime } from './format.js';
 /**
  * Buckets `points` down to at most `target` entries, keeping the largest
  * magnitude in each bucket.
@@ -51,6 +51,15 @@ export const MAX_RULER_LABELS = 16;
 export function rulerStep(span, steps = RULER_STEPS, maxLabels = MAX_RULER_LABELS) {
     return steps.find((step) => span / step <= maxLabels) ?? steps[steps.length - 1];
 }
+const TEAM_METRICS = ['gold', 'kills', 'cs'];
+const OWN_METRICS = ['my-gold', 'my-cs', 'my-level'];
+export function isTeamMetric(m) {
+    return TEAM_METRICS.includes(m);
+}
+export function isOwnMetric(m) {
+    return OWN_METRICS.includes(m);
+}
+const whole = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
 export const METRIC_META = {
     gold: {
         label: 'Gold diff',
@@ -63,7 +72,18 @@ export const METRIC_META = {
         format: formatSignedGold
     },
     kills: { label: 'Kill diff', empty: 'Not enough data to plot', format: formatSigned },
-    cs: { label: 'CS diff', empty: 'Not enough data to plot', format: formatSigned }
+    cs: { label: 'CS diff', empty: 'Not enough data to plot', format: formatSigned },
+    'my-gold': {
+        label: 'Your gold',
+        empty: 'No gold data for this recording',
+        format: (v) => whole.format(v)
+    },
+    'my-cs': { label: 'Your CS', empty: 'Not enough data to plot', format: (v) => whole.format(v) },
+    'my-level': {
+        label: 'Your level',
+        empty: 'Not enough data to plot',
+        format: (v) => whole.format(v)
+    }
 };
 /**
  * A map side from whatever an app calls its team.
@@ -111,32 +131,162 @@ export function metricAt(samples, metric, side, videoTimeS) {
     }
     return found;
 }
+function ownValueOf(o, m) {
+    switch (m) {
+        case 'my-gold':
+            return o.gold;
+        case 'my-cs':
+            return o.cs;
+        case 'my-level':
+            return o.level;
+    }
+}
+function isFiniteNumber(v) {
+    return typeof v === 'number' && Number.isFinite(v);
+}
+/** The points of a series whose value is a finite number. */
+function finitePoints(items, time, value) {
+    const out = [];
+    for (const item of items) {
+        const v = value(item);
+        if (isFiniteNumber(v))
+            out.push({ t: time(item), v });
+    }
+    return out;
+}
+/** The last finite value at or before `t` in a time-ordered series, or null. */
+function lastAt(items, time, value, t) {
+    let found = null;
+    for (const item of items) {
+        if (time(item) > t)
+            break;
+        const v = value(item);
+        if (isFiniteNumber(v))
+            found = v;
+    }
+    return found;
+}
+/** An own metric at the playhead: the last finite value at or before it, or null. */
+export function ownAt(own, metric, videoTimeS) {
+    return lastAt(own, (o) => o.videoTimeS, (o) => ownValueOf(o, metric), videoTimeS);
+}
+/**
+ * The metrics worth offering: the three team ones when there are samples, then
+ * each own one with at least two finite values. `none` is not in it.
+ */
+export function availableMetrics(samples, own) {
+    const out = samples.length > 0 ? [...TEAM_METRICS] : [];
+    for (const m of OWN_METRICS) {
+        if (finitePoints(own, (o) => o.videoTimeS, (o) => ownValueOf(o, m)).length >= 2)
+            out.push(m);
+    }
+    return out;
+}
+/**
+ * The metric to start on: gold when the side is known and gold has two values;
+ * else the first own metric on offer; else gold when there are samples, so the
+ * "side unknown" or "not enough data" message shows; else none.
+ */
+export function defaultMetric(samples, own, side) {
+    if (side !== null &&
+        finitePoints(samples, (s) => s.videoTimeS, (s) => s.gold).length >= 2) {
+        return 'gold';
+    }
+    const firstOwn = availableMetrics(samples, own).find(isOwnMetric);
+    if (firstOwn)
+        return firstOwn;
+    return samples.length > 0 ? 'gold' : 'none';
+}
+const VALUE_WORDS = { gold: 'gold', kills: 'kills', cs: 'CS' };
+/**
+ * What a screen reader hears for the playhead: the time and the value, such as
+ * `12:34, gold +1.2k` or `12:34, level 11`.
+ *
+ * The value is the last finite one at or before `t`. The time is measured from
+ * `originS`, as the visible playhead label is, so what is said matches what is
+ * shown. Just the time when there is no metric, no value yet, or a team metric
+ * with no side.
+ */
+export function valueText(t, samples, own, metric, side, originS = 0) {
+    const time = formatTime(Math.max(0, t - originS));
+    if (isTeamMetric(metric)) {
+        if (side === null)
+            return time;
+        const v = lastAt(samples, (s) => s.videoTimeS, (s) => valueOf(s, metric), t);
+        return v === null ? time : `${time}, ${VALUE_WORDS[metric]} ${METRIC_META[metric].format(v)}`;
+    }
+    if (isOwnMetric(metric)) {
+        const v = ownAt(own, metric, t);
+        if (v === null)
+            return time;
+        const n = METRIC_META[metric].format(v);
+        return metric === 'my-level' ? `${time}, level ${n}` : `${time}, ${n} ${metric === 'my-gold' ? 'gold' : 'CS'}`;
+    }
+    return time;
+}
 /** The SVG viewBox this draws into, which the component must match. */
 export const GRAPH_WIDTH = 1000;
 export const GRAPH_HEIGHT = 100;
-export function graphView(samples, metric, side, window, windowFraction) {
-    if (samples.length === 0) {
-        return { kind: 'noSamples', summary: 'No metric data for this recording', picker: 'hidden' };
+export function graphView(samples, own, metric, side, window, windowFraction) {
+    const ownOffered = availableMetrics([], own).length > 0;
+    if (samples.length === 0 && !ownOffered) {
+        return {
+            kind: 'noSamples',
+            summary: 'No metric data for this recording',
+            picker: 'hidden',
+            disabled: []
+        };
     }
-    if (!side) {
+    // A team metric is a difference, so its sign needs a side. An own metric is
+    // the player's own figure and never does. With the curve off and nothing own
+    // to show, an unknown side is still what the recording is about.
+    const disabled = side === null ? TEAM_METRICS : [];
+    if (side === null && (isTeamMetric(metric) || (metric === 'none' && !ownOffered))) {
         return {
             kind: 'noSide',
             summary: 'Team side unknown — diff unavailable',
-            picker: 'disabled'
+            picker: 'shown',
+            disabled
         };
     }
     if (metric === 'none')
-        return { kind: 'noMetric', summary: '', picker: 'enabled' };
+        return { kind: 'noMetric', summary: '', picker: 'shown', disabled };
     const meta = METRIC_META[metric];
-    const points = samples
-        .map((s) => ({ t: s.videoTimeS, v: valueOf(s, metric) }))
-        .filter((p) => p.v !== null);
-    if (points.length < 2) {
-        return { kind: 'tooSparse', summary: meta.empty, picker: 'enabled' };
+    const x = (t) => windowFraction(t, window) * GRAPH_WIDTH;
+    if (isOwnMetric(metric)) {
+        const points = finitePoints(own, (o) => o.videoTimeS, (o) => ownValueOf(o, metric));
+        if (points.length < 2)
+            return { kind: 'tooSparse', summary: meta.empty, picker: 'shown', disabled };
+        const reduced = downsample(points, 500);
+        const bound = Math.max(...reduced.map((p) => p.v));
+        // **0 to the largest value, not a difference.** These are the player's
+        // own figures, so the baseline is zero and the curve never goes below it;
+        // 10 units of headroom keep the peak off the top edge. No side is needed
+        // because nothing here has a sign to get wrong.
+        const y = (v) => (bound <= 0 ? GRAPH_HEIGHT : GRAPH_HEIGHT - (v / bound) * 90);
+        const line = reduced
+            .map((p, i) => `${i === 0 ? 'M' : 'L'}${x(p.t).toFixed(2)} ${y(p.v).toFixed(2)}`)
+            .join(' ');
+        const area = `M${x(reduced[0].t).toFixed(2)} ${GRAPH_HEIGHT} ${line.slice(1)} L${x(reduced[reduced.length - 1].t).toFixed(2)} ${GRAPH_HEIGHT} Z`;
+        const end = meta.format(points[points.length - 1].v);
+        return {
+            kind: 'curve',
+            label: meta.label,
+            summary: `${meta.label} · ${end} at end`,
+            picker: 'shown',
+            disabled,
+            line,
+            area,
+            side,
+            mirrored: false,
+            end
+        };
     }
+    const points = finitePoints(samples, (s) => s.videoTimeS, (s) => valueOf(s, metric));
+    if (points.length < 2)
+        return { kind: 'tooSparse', summary: meta.empty, picker: 'shown', disabled };
     const reduced = downsample(points, 500);
     const bound = Math.max(...reduced.map((p) => Math.abs(p.v)));
-    const x = (t) => windowFraction(t, window) * GRAPH_WIDTH;
     // **Symmetric about the baseline, not min-to-max.** A min-to-max scale
     // floats the zero crossing, so a game spent entirely behind renders as a
     // line through the middle and reads as "even". 5 units of headroom each side.
@@ -155,10 +305,12 @@ export function graphView(samples, metric, side, window, windowFraction) {
         kind: 'curve',
         label: meta.label,
         summary: `${meta.label} · ${meta.format(last)} at end`,
-        picker: 'enabled',
+        picker: 'shown',
+        disabled,
         line,
         area,
         side,
+        mirrored: true,
         end: meta.format(last)
     };
 }

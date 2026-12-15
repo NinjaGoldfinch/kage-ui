@@ -1,5 +1,5 @@
 // The package's one entry: every timeline module, by name.
-export type { Side, TimelineMarker, AdvantageSample, ViewingWindow } from './timeline/types.js';
+export type { Side, TimelineMarker, AdvantageSample, OwnSample, ViewingWindow } from './timeline/types.js';
 export { formatTime, formatClock, formatSigned, formatSignedGold } from './timeline/format.js';
 export {
 	LEAD_IN_S,
@@ -26,7 +26,12 @@ export {
 	rulerStep,
 	sideFromTeam,
 	metricAt,
-	graphView
+	graphView,
+	availableMetrics,
+	defaultMetric,
+	valueText,
+	isOwnMetric,
+	isTeamMetric
 } from './timeline/graph.js';
 export type { MetricKey, GraphView } from './timeline/graph.js';
 export {

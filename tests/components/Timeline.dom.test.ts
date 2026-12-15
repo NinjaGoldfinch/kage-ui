@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import Timeline from '../../src/lib/components/Timeline.svelte';
 import { ASSUMED_TRACK_WIDTH_PX } from '../../src/lib/timeline/clusters.js';
 import type { MetricKey } from '../../src/lib/timeline/graph.js';
-import type { AdvantageSample, Side, TimelineMarker } from '../../src/lib/timeline/types.js';
+import type { AdvantageSample, OwnSample, Side, TimelineMarker } from '../../src/lib/timeline/types.js';
 import { viewingWindow } from '../../src/lib/timeline/window.js';
 import { resizeTo } from '../support/resize.js';
 import LayeredTimeline from '../support/LayeredTimeline.svelte';
@@ -151,7 +151,7 @@ describe("the graph's states", () => {
 	it("fills our side's half with team-blue when we are ORDER", () => {
 		const el = render({ side: 'blue', samples: twoSamples() });
 		expect(oursOf(el)).toBe('var(--color-team-blue)');
-		expect(el.querySelector('.tl-area-ahead')?.getAttribute('fill')).toBe('url(#tl-fill-ahead)');
+		expect(el.querySelector('.tl-area-ahead')?.getAttribute('fill')).toMatch(/^url\(#.+-fill-ahead\)$/);
 		expect(el.querySelector('.timeline-legend')?.textContent).toMatch(/Blue, your side\s*Red/);
 	});
 
@@ -448,5 +448,73 @@ describe('the layer', () => {
 		props.window = viewingWindow(0, 300, 300);
 		flushSync();
 		expect(host.querySelector<HTMLElement>('.layered')!.dataset.a).toBe('0.5');
+	});
+});
+
+describe('the link picker', () => {
+	const goldSamples = [sample({ gold: 1, videoTimeS: 1 }), sample({ gold: 2, videoTimeS: 2 })];
+	const ownRows: OwnSample[] = [
+		{ videoTimeS: 0, gold: 1, cs: 1, level: 1 },
+		{ videoTimeS: 300, gold: 5, cs: 9, level: 4 },
+		{ videoTimeS: 600, gold: 9, cs: 3, level: 8 }
+	];
+	const links = (el: HTMLElement) => [...el.querySelectorAll<HTMLAnchorElement>('nav a')];
+
+	/** Clicks, and reports whether anything had cancelled it by the end of the bubble phase. */
+	function click(a: HTMLElement, init: MouseEventInit) {
+		let prevented = false;
+		const spy = (e: Event) => {
+			prevented = e.defaultPrevented;
+			// jsdom would otherwise try to navigate.
+			e.preventDefault();
+		};
+		window.addEventListener('click', spy);
+		a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init }));
+		window.removeEventListener('click', spy);
+		return prevented;
+	}
+
+	it('calls onmetric on a plain click and cancels the navigation', () => {
+		const onmetric = vi.fn();
+		const el = render({ samples: goldSamples, onmetric, metricHref: (m) => `?metric=${m}` });
+		const cs = links(el).find((a) => a.textContent === 'CS')!;
+		expect(click(cs, { button: 0 })).toBe(true);
+		expect(onmetric).toHaveBeenCalledExactlyOnceWith('cs');
+	});
+
+	it('leaves a Ctrl-click and a middle click to the browser', () => {
+		const onmetric = vi.fn();
+		const el = render({ samples: goldSamples, onmetric, metricHref: (m) => `?metric=${m}` });
+		const cs = links(el).find((a) => a.textContent === 'CS')!;
+		expect(click(cs, { button: 0, ctrlKey: true })).toBe(false);
+		expect(click(cs, { button: 1 })).toBe(false);
+		expect(onmetric).not.toHaveBeenCalled();
+	});
+
+	it('redraws an own curve without the team legend when switched to my-cs', () => {
+		host = document.createElement('div');
+		document.body.append(host);
+		const props = reactive({
+			markers: [] as TimelineMarker[],
+			samples: goldSamples,
+			own: ownRows,
+			side: 'blue' as Side | null,
+			metric: 'gold' as MetricKey,
+			window: viewingWindow(0, 600, 600),
+			currentTimeS: 0,
+			metricHref: (m: MetricKey) => `?metric=${m}`
+		});
+		instance = mount(Timeline, { target: host, props });
+		const before = host.querySelector('.tl-line')!.getAttribute('d');
+		expect(host.querySelector('.timeline-legend')).not.toBeNull();
+
+		props.metric = 'my-cs';
+		flushSync();
+		expect(host.querySelector('.tl-line')!.getAttribute('d')).not.toBe(before);
+		expect(host.querySelector('.timeline-legend')).toBeNull();
+		const fill = host.querySelector('.tl-area-own')!.getAttribute('fill')!;
+		const id = fill.match(/^url\(#(.+)\)$/)![1]!;
+		expect(id).toMatch(/-fill-own$/);
+		expect(host.querySelector('svg.timeline-graph')!.querySelector(`[id="${id}"]`)).not.toBeNull();
 	});
 });

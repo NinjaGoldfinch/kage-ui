@@ -5,7 +5,7 @@
  * component renders one of five things instead of reaching into several
  * elements to undo what the last call did.
  */
-import type { AdvantageSample, Side, ViewingWindow } from './types.js';
+import type { AdvantageSample, OwnSample, Side, ViewingWindow } from './types.js';
 /**
  * Buckets `points` down to at most `target` entries, keeping the largest
  * magnitude in each bucket.
@@ -38,7 +38,13 @@ export declare const MAX_RULER_LABELS = 16;
  */
 export declare function rulerStep(span: number, steps?: readonly number[], maxLabels?: number): number;
 /** What the metric picker offers. `none` hides the curve without hiding it. */
-export type MetricKey = 'none' | 'gold' | 'kills' | 'cs';
+export type MetricKey = 'none' | TeamMetric | OwnMetric;
+/** A difference, ours minus theirs: its sign needs a side. */
+export type TeamMetric = 'gold' | 'kills' | 'cs';
+/** The player's own figure: not a difference, so it needs no side. */
+export type OwnMetric = 'my-gold' | 'my-cs' | 'my-level';
+export declare function isTeamMetric(m: MetricKey): m is TeamMetric;
+export declare function isOwnMetric(m: MetricKey): m is OwnMetric;
 export declare const METRIC_META: Record<Exclude<MetricKey, 'none'>, {
     label: string;
     empty: string;
@@ -48,40 +54,50 @@ export declare const METRIC_META: Record<Exclude<MetricKey, 'none'>, {
  * What the timeline should show for a recording.
  *
  * Five states, and they are not interchangeable. `noSamples` is a recording
- * made before the poller existed; `noSide` is one where we were never matched
- * to a side, so every diff's sign is unknowable; `noMetric` is the user
+ * with neither samples nor own stats; `noSide` is one where we were never
+ * matched to a side, so every diff's sign is unknowable; `noMetric` is the user
  * choosing to hide the curve; `tooSparse` is a metric that exists but has
- * fewer than two points. Only the last draws anything.
+ * fewer than two points. Only the last-but-one draws anything.
  *
- * The distinction that matters most is `noSide`. Showing the curve anyway
- * would risk telling someone they were ahead in a game they lost.
+ * The distinction that matters most is `noSide`. Showing a diff anyway would
+ * risk telling someone they were ahead in a game they lost.
+ *
+ * Every state says whether the picker is drawn (`picker`) and which of its
+ * items cannot be chosen (`disabled`).
  */
 export type GraphView = {
     kind: 'noSamples';
     summary: string;
     picker: 'hidden';
+    disabled: readonly MetricKey[];
 } | {
     kind: 'noSide';
     summary: string;
-    picker: 'disabled';
+    picker: 'shown';
+    disabled: readonly MetricKey[];
 } | {
     kind: 'noMetric';
     summary: string;
-    picker: 'enabled';
+    picker: 'shown';
+    disabled: readonly MetricKey[];
 } | {
     kind: 'tooSparse';
     summary: string;
-    picker: 'enabled';
+    picker: 'shown';
+    disabled: readonly MetricKey[];
 } | {
     kind: 'curve';
     /** The metric's name, for the heading. */
     label: string;
     summary: string;
-    picker: 'enabled';
+    picker: 'shown';
+    disabled: readonly MetricKey[];
     line: string;
     area: string;
-    /** The map side we played, which decides the fill and the legend. */
-    side: Side;
+    /** The map side we played; null only for an own curve with no side known. */
+    side: Side | null;
+    /** True for a team metric, drawn about a baseline; false for an own one. */
+    mirrored: boolean;
     /** The last value of the metric, in the form the heading prints it. */
     end: string;
 };
@@ -101,7 +117,30 @@ export declare function sideFromTeam(team: unknown): Side | null;
  * Null when `side` is null: the diff's sign is unknowable, as in `graphView`.
  */
 export declare function metricAt(samples: readonly AdvantageSample[], metric: MetricKey, side: Side | null, videoTimeS: number): number | null;
+/** An own metric at the playhead: the last finite value at or before it, or null. */
+export declare function ownAt(own: readonly OwnSample[], metric: OwnMetric, videoTimeS: number): number | null;
+/**
+ * The metrics worth offering: the three team ones when there are samples, then
+ * each own one with at least two finite values. `none` is not in it.
+ */
+export declare function availableMetrics(samples: readonly AdvantageSample[], own: readonly OwnSample[]): MetricKey[];
+/**
+ * The metric to start on: gold when the side is known and gold has two values;
+ * else the first own metric on offer; else gold when there are samples, so the
+ * "side unknown" or "not enough data" message shows; else none.
+ */
+export declare function defaultMetric(samples: readonly AdvantageSample[], own: readonly OwnSample[], side: Side | null): MetricKey;
+/**
+ * What a screen reader hears for the playhead: the time and the value, such as
+ * `12:34, gold +1.2k` or `12:34, level 11`.
+ *
+ * The value is the last finite one at or before `t`. The time is measured from
+ * `originS`, as the visible playhead label is, so what is said matches what is
+ * shown. Just the time when there is no metric, no value yet, or a team metric
+ * with no side.
+ */
+export declare function valueText(t: number, samples: readonly AdvantageSample[], own: readonly OwnSample[], metric: MetricKey, side: Side | null, originS?: number): string;
 /** The SVG viewBox this draws into, which the component must match. */
 export declare const GRAPH_WIDTH = 1000;
 export declare const GRAPH_HEIGHT = 100;
-export declare function graphView(samples: readonly AdvantageSample[], metric: MetricKey, side: Side | null, window: ViewingWindow, windowFraction: (t: number, w: ViewingWindow) => number): GraphView;
+export declare function graphView(samples: readonly AdvantageSample[], own: readonly OwnSample[], metric: MetricKey, side: Side | null, window: ViewingWindow, windowFraction: (t: number, w: ViewingWindow) => number): GraphView;

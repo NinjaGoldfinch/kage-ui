@@ -2,7 +2,8 @@ import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import Timeline from '../../src/lib/components/Timeline.svelte';
-import type { AdvantageSample, Side, TimelineMarker } from '../../src/lib/timeline/types.js';
+import TwoTimelines from '../support/TwoTimelines.svelte';
+import type { AdvantageSample, OwnSample, Side, TimelineMarker } from '../../src/lib/timeline/types.js';
 import { viewingWindow } from '../../src/lib/timeline/window.js';
 
 const samples: AdvantageSample[] = [
@@ -108,5 +109,148 @@ describe('the layer', () => {
 		expect(at('timeline-glyphs')).toBeGreaterThan(at('timeline-body'));
 		expect(at('class="layered"')).toBeGreaterThan(at('timeline-glyphs'));
 		expect(at('timeline-ruler')).toBeGreaterThan(at('class="layered"'));
+	});
+});
+
+const own: OwnSample[] = [
+	{ videoTimeS: 0, gold: 500, cs: 0, level: 1 },
+	{ videoTimeS: 600, gold: 9000, cs: 100, level: 12 }
+];
+const href = (m: string) => `?metric=${m}&t=120`;
+const pickerOf = (body: string) =>
+	body.match(/<nav[^>]*aria-label="Metric"[\s\S]*?<\/nav>/)?.[0] ?? '';
+
+describe('the link picker', () => {
+	it('is a link per enabled metric, with the chosen one current', () => {
+		const { body } = render(Timeline, {
+			props: props({ own, metricHref: href, metric: 'my-cs', side: 'blue' })
+		});
+		const nav = pickerOf(body);
+		expect(nav).not.toBe('');
+		expect(nav).not.toContain('<button');
+		expect(nav).not.toContain('role="radio');
+		for (const m of ['gold', 'kills', 'cs', 'my-gold', 'my-cs', 'my-level', 'none']) {
+			expect(nav).toContain(`href="?metric=${m}&amp;t=120"`);
+		}
+		expect(count(nav, 'aria-current="true"')).toBe(1);
+		const current = (nav.match(/<a [^>]*aria-current="true"[^>]*>/) ?? [''])[0];
+		expect(current).toContain('href="?metric=my-cs&amp;t=120"');
+	});
+
+	it('is radio buttons with onmetric alone, and absent with neither', () => {
+		const radios = render(Timeline, { props: props({ onmetric: () => {} }) }).body;
+		expect(radios).toContain('role="radiogroup"');
+		expect(radios).not.toContain('<nav');
+		expect(render(Timeline, { props: props({ own }) }).body).not.toContain('aria-label="Metric"');
+	});
+
+	it('has an item with no href for each team metric when the side is unknown', () => {
+		const { body } = render(Timeline, {
+			props: props({ own, metricHref: href, metric: 'my-gold', side: null })
+		});
+		const nav = pickerOf(body);
+		const anchors = nav.match(/<a [^>]*>[^<]*<\/a>/g) ?? [];
+		const disabled = anchors.filter((tag) => tag.includes('aria-disabled="true"'));
+		expect(disabled.map((tag) => tag.replace(/<[^>]*>/g, ''))).toEqual(['Gold', 'Kills', 'CS']);
+		for (const tag of disabled) {
+			expect(tag).not.toContain('href');
+			expect(tag).toContain('opacity-50');
+			expect(tag).toContain('cursor-not-allowed');
+		}
+		expect(nav).toContain('href="?metric=my-gold&amp;t=120"');
+		expect(nav).toContain('href="?metric=none&amp;t=120"');
+	});
+
+	it('draws an own curve with no side and no legend', () => {
+		const { body } = render(Timeline, { props: props({ own, metric: 'my-gold', side: null }) });
+		expect(body).toContain('tl-area-own');
+		expect(body).not.toContain('timeline-legend');
+		expect(body).toContain('Your gold');
+	});
+});
+
+describe('the slider', () => {
+	const svgOf = (body: string) => body.match(/<svg[^>]*>/)?.[0] ?? '';
+
+	it('is the graph, with a label and four values and no hidden flag, given onseek', () => {
+		const { body } = render(Timeline, {
+			props: props({ onseek: () => {}, currentTimeS: 300 })
+		});
+		const svg = svgOf(body);
+		expect(svg).toContain('role="slider"');
+		expect(svg).toContain('tabindex="0"');
+		expect(svg).toContain('aria-label="Gold difference over the recording"');
+		expect(svg).toContain('aria-valuemin="0"');
+		expect(svg).toContain('aria-valuemax="600"');
+		expect(svg).toContain('aria-valuenow="300"');
+		expect(svg).toContain('aria-valuetext="5:00, gold -1.0k"');
+		expect(svg).not.toContain('aria-hidden');
+		const graph = body.match(/<svg[\s\S]*?<\/svg>/)![0];
+		expect(graph).not.toContain('<button');
+		expect(body.match(/class="timeline-body[^>]*>/)![0]).not.toContain('role=');
+	});
+
+	it('is not there without onseek, and the graph stays hidden', () => {
+		const { body } = render(Timeline, { props: props() });
+		expect(body).not.toContain('role="slider"');
+		expect(svgOf(body)).toContain('aria-hidden="true"');
+		expect(svgOf(body)).not.toContain('aria-valuenow');
+	});
+
+	it('is not there when no curve is drawn', () => {
+		const { body } = render(Timeline, { props: props({ onseek: () => {}, side: null }) });
+		expect(body).not.toContain('role="slider"');
+	});
+
+	it('names an own metric', () => {
+		const { body } = render(Timeline, {
+			props: props({ own, metric: 'my-level', onseek: () => {}, currentTimeS: 600 })
+		});
+		expect(svgOf(body)).toContain('aria-label="Your level over the recording"');
+		expect(svgOf(body)).toContain('aria-valuetext="10:00, level 12"');
+	});
+
+	it('says the time the playhead label shows, for a window that starts late', () => {
+		const { body } = render(Timeline, {
+			props: props({ onseek: () => {}, window: { start: 90, end: 600, span: 510 }, currentTimeS: 210 })
+		});
+		const label = body.match(/timeline-playhead-time[^>]*>([^<]*)</)![1];
+		expect(label).toBe('2:00');
+		expect(svgOf(body)).toContain(`aria-valuetext="${label}, gold`);
+	});
+
+	it('keeps the value inside the range in the lead-in and past the end', () => {
+		const w = { start: 90, end: 600, span: 510 };
+		const before = render(Timeline, {
+			props: props({ onseek: () => {}, window: w, currentTimeS: 40 })
+		}).body;
+		expect(svgOf(before)).toContain('aria-valuenow="90"');
+		const after = render(Timeline, {
+			props: props({ onseek: () => {}, window: w, currentTimeS: 900 })
+		}).body;
+		expect(svgOf(after)).toContain('aria-valuenow="600"');
+	});
+});
+
+describe('SVG ids', () => {
+	it('are shared by no two timelines on a page, and every url names one', () => {
+		const { body } = render(TwoTimelines, {
+			props: { window: viewingWindow(0, 600, 600), samples, own }
+		});
+		const [first, second] = body.split('<div class="vod-timeline').slice(1);
+		const ids = (html: string) => [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]!);
+		const a = ids(first!);
+		const b = ids(second!);
+		expect(a.length).toBeGreaterThan(0);
+		expect(b.length).toBeGreaterThan(0);
+		expect(a.filter((id) => b.includes(id))).toEqual([]);
+		for (const html of [first!, second!]) {
+			const mine = ids(html);
+			const urls = [...html.matchAll(/url\(#([^)]+)\)/g)].map((m) => m[1]!);
+			expect(urls.length).toBeGreaterThan(0);
+			for (const u of urls) expect(mine).toContain(u);
+		}
+		expect(a.some((id) => id.endsWith('-clip-ahead'))).toBe(true);
+		expect(b.some((id) => id.endsWith('-fill-own'))).toBe(true);
 	});
 });

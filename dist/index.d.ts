@@ -1,7 +1,7 @@
-export type { Side, TimelineMarker, AdvantageSample, ViewingWindow } from './timeline/types.js';
+export type { Side, TimelineMarker, AdvantageSample, OwnSample, ViewingWindow } from './timeline/types.js';
 export { formatTime, formatClock, formatSigned, formatSignedGold } from './timeline/format.js';
 export { LEAD_IN_S, MIN_SKIP_S, TAIL_OUT_S, MAX_TAIL_CLIP_S, END_SLACK_S, clamp, viewingWindow, displayTime, windowFraction, seekTarget, pointerTime, pastWindowEnd, parkedAtEnd } from './timeline/window.js';
-export { RULER_STEPS, MAX_RULER_LABELS, GRAPH_WIDTH, GRAPH_HEIGHT, METRIC_META, downsample, rulerStep, sideFromTeam, metricAt, graphView } from './timeline/graph.js';
+export { RULER_STEPS, MAX_RULER_LABELS, GRAPH_WIDTH, GRAPH_HEIGHT, METRIC_META, downsample, rulerStep, sideFromTeam, metricAt, graphView, availableMetrics, defaultMetric, valueText, isOwnMetric, isTeamMetric } from './timeline/graph.js';
 export type { MetricKey, GraphView } from './timeline/graph.js';
 export { MARKER_STYLE, HIDDEN_KINDS, markerStyle, markerTint, markerLabel, multikillLabel, isElder, isShown, splitByFootage } from './timeline/markers.js';
 export type { IconKey, TintKey, MarkerStyle, MarkerFootage } from './timeline/markers.js';
