@@ -1,0 +1,97 @@
+/**
+ * What a marker looks like, and what it says.
+ *
+ * `MARKER_PRIORITY`, which decides whose icon a *cluster* shows, is in
+ * `clusters.ts` with the clustering that needs it.
+ */
+import type { Side, TimelineMarker } from './types.js';
+/** A lucide icon, by the name `ReviewIcon` maps to a component. */
+export type IconKey = 'swords' | 'skull' | 'handshake' | 'flame' | 'crown' | 'eye' | 'bug' | 'castle' | 'gem' | 'star' | 'zap' | 'droplet' | 'circle-dot' | 'pin' | 'pencil' | 'x' | 'check' | 'circle-question-mark' | 'lightbulb';
+/**
+ * A colour, by the name of its ninja-design token. Never a colour itself:
+ * `tints.ts` holds the one table from a name to its `var()`.
+ */
+export type TintKey = 'team-blue' | 'team-red' | 'text-2' | 'muted';
+export interface MarkerStyle {
+    icon: IconKey;
+    label: string;
+    /**
+     * Whether the marker is ours: a kill, an assist, an objective we took. A
+     * death is the one that is not. Null is a kind this build has no entry for.
+     */
+    ours: boolean | null;
+}
+export declare const MARKER_STYLE: Record<string, MarkerStyle>;
+/**
+ * A kind with no entry still gets an icon.
+ *
+ * `kind` is free text and a newer build can write one this one has never
+ * heard of; a marker that vanished would be worse than a muted dot.
+ */
+export declare function markerStyle(marker: TimelineMarker): MarkerStyle;
+/**
+ * The token a marker is tinted with, from the map side we played.
+ *
+ * Every marker but a death is ours, so it takes our side's colour; a death
+ * takes the other side's. With no side known a known kind is `text-2`, and the
+ * icon alone tells kinds apart, as it must anyway: colour is never the only
+ * signal. A kind this build does not know is always `muted`.
+ */
+export declare function markerTint(style: MarkerStyle, side: Side | null): TintKey;
+export declare function multikillLabel(streak: unknown): string;
+/**
+ * Elder is the one dragon type worth keeping.
+ *
+ * The elemental drakes are interchangeable to somebody scrubbing a VOD: the
+ * moment is "we took a dragon", and which one it was does not change what is
+ * on screen. Elder is a different objective. It usually decides the game, and
+ * it is a thing you would go looking for by name.
+ */
+export declare function isElder(payload: Readonly<Record<string, unknown>>): boolean;
+/**
+ * Kinds still recorded but never drawn: the announcer's lines.
+ *
+ * A multikill, first blood and an ace are each the same moment as a kill the
+ * review already shows, so a row or a glyph for one is a second copy of that
+ * kill in a louder voice. They stay in the data, since collecting them costs
+ * nothing and a later view might want them; the review leaves them out of the
+ * timeline, the events list and `[`/`]` alike, so the three never disagree
+ * about what a marker is.
+ */
+export declare const HIDDEN_KINDS: ReadonlySet<string>;
+export declare function isShown(marker: TimelineMarker): boolean;
+/**
+ * What a marker says.
+ *
+ * Its own `label` when it has a non-empty one. Otherwise the text is built
+ * from `payload`; a missing payload, or one that is not a plain object, reads
+ * as an empty one, so a kill says "Killed ?" and never throws.
+ */
+export declare function markerLabel(m: TimelineMarker): string;
+/**
+ * Markers the recording actually contains, and markers it does not.
+ *
+ * **A crashed recording ends before the game does, and its markers do not
+ * know that.** A marker's time is written live and resolved against whatever
+ * alignment was known at that moment, falling back to 1:1 when none has been
+ * proven yet. Finalising re-resolves every marker against the final
+ * alignment. A recording that never reaches that step keeps the provisional
+ * times, and some of them name moments past the end of the file.
+ *
+ * They are kept rather than dropped: the events happened, and for a game
+ * that was never finalised they are the only record that they did. What they
+ * cannot do is claim a position on a timeline that does not reach them.
+ *
+ * **The split is also the evidence.** A marker beyond the footage proves the
+ * alignment was never resolved, because a resolved one cannot point past the
+ * end of its own recording. So nothing needs to read a "was recovered" flag:
+ * the condition that hides the marker is the same condition that justifies
+ * saying the times are approximate.
+ */
+export interface MarkerFootage<T extends TimelineMarker = TimelineMarker> {
+    /** In the file, and safe to draw and seek to. */
+    inside: T[];
+    /** Real events the file does not reach. Listed, never drawn. */
+    beyond: T[];
+}
+export declare function splitByFootage<T extends TimelineMarker>(markers: readonly T[], durationS: number): MarkerFootage<T>;

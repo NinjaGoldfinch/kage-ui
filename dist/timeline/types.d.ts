@@ -1,0 +1,31 @@
+/**
+ * The small shapes every app maps its own data to. Nothing here knows a row, a
+ * table or a transport.
+ */
+/** A side of the map. ORDER is Blue and CHAOS is Red. */
+export type Side = 'blue' | 'red';
+/**
+ * Something that happened at a moment in the video.
+ *
+ * `label`, when present, is the marker's own text and wins over anything read
+ * from `payload`. `payload` is already parsed.
+ */
+export type TimelineMarker = {
+    kind: string;
+    videoTimeS: number;
+    label?: string;
+    payload?: Readonly<Record<string, unknown>>;
+};
+/** One reading of the advantage metrics. Each value is ours minus theirs. */
+export type AdvantageSample = {
+    videoTimeS: number;
+    gold: number | null;
+    kills: number | null;
+    cs: number | null;
+};
+/** The slice of the file the player treats as the game, in video seconds. */
+export type ViewingWindow = {
+    start: number;
+    end: number;
+    span: number;
+};

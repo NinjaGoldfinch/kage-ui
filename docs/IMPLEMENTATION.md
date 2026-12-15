@@ -35,32 +35,32 @@ and stop depending on the recorder's rows. Each app then maps its own data to a 
 types. The recorder's version is the base; where the web app's port differs, the recorder
 wins, apart from what the boxes below take from the web app.
 
-- [ ] `src/lib/timeline/types.ts` exports `Side` (`'blue' | 'red'`), `TimelineMarker`
+- [x] `src/lib/timeline/types.ts` exports `Side` (`'blue' | 'red'`), `TimelineMarker`
       (`{ kind: string; videoTimeS: number; label?: string; payload?: Readonly<Record<string, unknown>> }`),
       `AdvantageSample` (`{ videoTimeS: number; gold: number | null; kills: number | null; cs: number | null }`,
       each value ours minus theirs) and `ViewingWindow`.
-- [ ] `graph.ts`, `clusters.ts`, `markers.ts`, `window.ts`, `navigate.ts`, `format.ts` and
+- [x] `graph.ts`, `clusters.ts`, `markers.ts`, `window.ts`, `navigate.ts`, `format.ts` and
       `tints.ts` under `src/lib/timeline/` hold the recorder's functions and constants, typed
       on those types: a function over markers is generic over `T extends TimelineMarker`
       and returns the caller's own objects.
-- [ ] Not moved, because they read the recorder's own capture: `ourSide`,
+- [x] Not moved, because they read the recorder's own capture: `ourSide`,
       `measureGameStart`, `measureGameEnd`, `unreadableAtEnd`, `metricValue` over a
       `SampleRow`, and everything in `events.ts` and `stem.ts`. `graphView` and `metricAt`
       take the `Side | null` as an argument in place of reading it from the samples.
-- [ ] `sideFromTeam(team)` maps `'ORDER'`, `'blue'`, `100` to `'blue'` and `'CHAOS'`,
+- [x] `sideFromTeam(team)` maps `'ORDER'`, `'blue'`, `100` to `'blue'` and `'CHAOS'`,
       `'red'`, `200` to `'red'`, anything else to `null`.
-- [ ] `MetricKey` is `'none' | 'gold' | 'kills' | 'cs'`. Every message text and threshold is
+- [x] `MetricKey` is `'none' | 'gold' | 'kills' | 'cs'`. Every message text and threshold is
       the recorder's.
-- [ ] `markers.ts` adds the web app's two kinds the recorder lacks, `takedown` and `epic`,
+- [x] `markers.ts` adds the web app's two kinds the recorder lacks, `takedown` and `epic`,
       with an icon and label each; `markerLabel` returns a marker's own `label` when it has
       one, and otherwise reads `payload` as the recorder reads `payload_json` (already
       parsed; a missing or odd payload gives the plain label, never a throw).
-- [ ] `src/lib/index.ts` exports all of it. No export is a default export.
-- [ ] Every test of the moved functions in `port/` is in `tests/timeline/`, changed only
+- [x] `src/lib/index.ts` exports all of it. No export is a default export.
+- [x] Every test of the moved functions in `port/` is in `tests/timeline/`, changed only
       for the new types, plus tests for `sideFromTeam`, the two new kinds, the `label`
       override and a payload that is not an object. `passWithNoTests` is gone from
       `vite.config.ts`.
-- [ ] `dist/` is rebuilt and committed.
+- [x] `dist/` is rebuilt and committed.
 
 ## U-02 The timeline component and the shared utilities
 

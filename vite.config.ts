@@ -10,8 +10,6 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
 	plugins: [svelte()],
 	test: {
-		// The seed has no tests; U-01 adds the first and removes this line.
-		passWithNoTests: true,
 		projects: [
 			{
 				extends: true,
