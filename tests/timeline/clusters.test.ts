@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	ASSUMED_TRACK_WIDTH_PX,
 	CLUSTER_PX,
 	clusterCentre,
 	clusterMarkers,
@@ -67,6 +68,10 @@ describe('clusterMarkers', () => {
 		};
 		clusterMarkers([marker(0), marker(5), marker(100)], counted, 10);
 		expect(calls).toBe(3);
+	});
+
+	it('assumes a track width until one is measured', () => {
+		expect(ASSUMED_TRACK_WIDTH_PX).toBe(640);
 	});
 
 	it('defaults to the shipped threshold', () => {

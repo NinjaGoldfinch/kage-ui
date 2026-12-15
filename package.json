@@ -23,6 +23,10 @@
       "svelte": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./utilities.css": {
+      "style": "./dist/utilities.css",
+      "default": "./dist/utilities.css"
+    },
     "./package.json": "./package.json"
   },
   "sideEffects": [
@@ -30,7 +34,7 @@
   ],
   "scripts": {
     "package": "svelte-package --input src/lib --output dist",
-    "check": "svelte-check && vitest run && npm run package && publint --strict"
+    "check": "svelte-check --fail-on-warnings && vitest run && npm run package && publint --strict"
   },
   "peerDependencies": {
     "svelte": "^5.57.0",

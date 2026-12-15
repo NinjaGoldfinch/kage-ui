@@ -19,6 +19,13 @@ import type { TimelineMarker } from './types.js';
 export const CLUSTER_PX = 28;
 
 /**
+ * The track width markers are clustered at until the track has been measured,
+ * so the server's markup and the first client render agree. A measured width
+ * replaces it as soon as there is one.
+ */
+export const ASSUMED_TRACK_WIDTH_PX = 640;
+
+/**
  * When several markers collapse into one glyph, this is which icon wins.
  *
  * Ordered by how much the event changes what you are looking for in a VOD:

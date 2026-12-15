@@ -19,8 +19,6 @@ anything here that only one app uses.
 - Design: read `node_modules/ninja-design/DESIGN.md` before changing anything visual.
   Colours, sizes and spacing come from its tokens; do not add a literal. Tokens live in
   `ninja-design`, never here.
-- [`port/`](port/README.md), while it exists: the code being moved in, at pinned commits.
-  Read it; never edit it.
 
 If a task cannot be done as written, or the code disagrees with it, do not quietly pick
 one. Say so in the plan you propose, or in the pull request description, with the file and

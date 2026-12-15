@@ -1,0 +1,439 @@
+<!--
+  The rich timeline: the advantage curve, the marker glyphs, the ruler and the
+  playhead, in a card.
+
+  The graph is ours minus theirs, so the area above the baseline is our side's
+  and the area below is the other's, in the map side's own colour
+  (`--tl-ours`, `--tl-theirs`), never win and loss: we can be on either side.
+
+  **Every control is optional, and one that would do nothing is not drawn.**
+  Without `onmetric` there is no metric picker; without `onseek` the markers
+  are plain marks, not buttons, and so have no hover tooltip either; without
+  `onscrub` and `onscrubstart` the track takes no pointer input.
+
+  **The server's markup is the first client render.** Markers are clustered in
+  pixels and the track's width is only known once it is measured, so until it
+  is they are laid out at `ASSUMED_TRACK_WIDTH_PX`. Nothing here reads a
+  browser global while rendering.
+
+  `layer` is drawn inside the track, after the markers, for anything the app
+  wants to pin to the timeline (its own notes, say). It is given `fraction`, the
+  position of a video time in the current window.
+-->
+
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+	import { formatTime } from '../timeline/format.js';
+	import {
+		ASSUMED_TRACK_WIDTH_PX,
+		CLUSTER_PX,
+		clusterCentre,
+		clusterMarkers,
+		leadMarker
+	} from '../timeline/clusters.js';
+	import {
+		GRAPH_HEIGHT,
+		GRAPH_WIDTH,
+		graphView,
+		MAX_RULER_LABELS,
+		METRIC_META,
+		type MetricKey,
+		metricAt,
+		RULER_STEPS,
+		rulerStep
+	} from '../timeline/graph.js';
+	import { markerLabel, markerStyle, markerTint } from '../timeline/markers.js';
+	import { TINT } from '../timeline/tints.js';
+	import type { AdvantageSample, Side, TimelineMarker, ViewingWindow } from '../timeline/types.js';
+	import { windowFraction } from '../timeline/window.js';
+	import MarkerTimes from './MarkerTimes.svelte';
+	import ReviewIcon from './ReviewIcon.svelte';
+
+	interface Props {
+		markers: readonly TimelineMarker[];
+		samples: readonly AdvantageSample[];
+		/** The map side the viewer played, or null when it is not known. */
+		side: Side | null;
+		metric: MetricKey;
+		window: ViewingWindow;
+		/** The video's position. */
+		currentTimeS: number;
+		/** Without it, no metric picker. */
+		onmetric?: ((metric: MetricKey) => void) | undefined;
+		/** Without it, markers are not buttons. */
+		onseek?: ((videoTimeS: number) => void) | undefined;
+		/** Click-to-seek and hold-to-scrub. Without both, the track takes no pointer input. */
+		onscrub?: ((track: HTMLElement, clientX: number) => void) | undefined;
+		onscrubstart?: ((track: HTMLElement, e: PointerEvent) => void) | undefined;
+		/** Drawn inside the track after the markers, given the window's own fraction. */
+		layer?: Snippet<[{ fraction: (videoTimeS: number) => number }]> | undefined;
+	}
+
+	const {
+		markers,
+		samples,
+		side,
+		metric,
+		window,
+		currentTimeS,
+		onmetric,
+		onseek,
+		onscrub,
+		onscrubstart,
+		layer
+	}: Props = $props();
+
+	const METRICS: { value: MetricKey; label: string }[] = [
+		{ value: 'gold', label: 'Gold' },
+		{ value: 'kills', label: 'Kills' },
+		{ value: 'cs', label: 'CS' },
+		{ value: 'none', label: 'Off' }
+	];
+
+	let body = $state<HTMLElement>();
+	let tooltip = $state<HTMLElement>();
+	let bodyWidth = $state(0);
+
+	const view = $derived(graphView(samples, metric, side, window, windowFraction));
+	const playheadPct = $derived(windowFraction(currentTimeS, window) * 100);
+
+	// Our side's colour and the other's, for the fill, the legend and the markers.
+	const ours = $derived(side === 'red' ? TINT['team-red'] : TINT['team-blue']);
+	const theirs = $derived(side === 'red' ? TINT['team-blue'] : TINT['team-red']);
+
+	// The figure at the playhead and at the end, and the playhead's own time, all
+	// measured from the window's start as the controls and the ruler are.
+	const atPlayhead = $derived.by(() => {
+		if (view.kind !== 'curve' || metric === 'none') return '—';
+		const value = metricAt(samples, metric, side, currentTimeS);
+		return value === null ? '—' : METRIC_META[metric].format(value);
+	});
+	const playheadTime = $derived(formatTime(Math.max(0, currentTimeS - window.start)));
+
+	// Clusters are measured in pixels, so they have to be recomputed when the
+	// element resizes. `bind:clientWidth` is the measurement with the observer
+	// built in. It is 0 until measured, and on the server always, so the layout
+	// falls back to an assumed width rather than to no markers at all.
+	const clusters = $derived(
+		clusterMarkers(
+			markers,
+			(m) => windowFraction(m.videoTimeS, window) * (bodyWidth || ASSUMED_TRACK_WIDTH_PX),
+			CLUSTER_PX
+		)
+	);
+
+	const ruler = $derived.by(() => {
+		const span = window.span;
+		if (span <= 0) return { step: 0, labels: [] as number[] };
+		const step = rulerStep(span, RULER_STEPS, MAX_RULER_LABELS);
+		const labels: number[] = [];
+		for (let t = 0; t <= span; t += step) labels.push(t);
+		return { step, labels };
+	});
+
+	// The minor ticks: a repeating gradient whose period is a percentage, so they
+	// rescale with the container without any JS.
+	const minorGap = $derived(`${((ruler.step / 4 / (window.span || 1)) * 100).toFixed(4)}%`);
+
+	/** The cluster the tooltip is showing, by index. */
+	let hovered = $state<number | null>(null);
+	const hoveredCluster = $derived(hovered === null ? null : (clusters[hovered] ?? null));
+	let tooltipLeft = $state(0);
+	let scrollable = $state(false);
+
+	/**
+	 * Puts the tooltip over its glyph without letting it leave the timeline.
+	 *
+	 * `left` used to be the glyph's own percentage, which with
+	 * `translateX(-50%)` put half the box outside the track for any glyph near
+	 * either end, and the page grew sideways to contain it, which is what made
+	 * the window scrollable. Clamping needs the rendered width, so it cannot be
+	 * expressed in CSS.
+	 *
+	 * A tooltip wider than the timeline is pinned to the left rather than
+	 * centred (`max` before `min`), because the start of a marker list is the
+	 * part worth reading.
+	 */
+	function placeTooltip(percent: number) {
+		const width = body?.clientWidth ?? 0;
+		if (width === 0 || !tooltip) return;
+		const half = tooltip.offsetWidth / 2;
+		tooltipLeft = Math.max(half, Math.min((percent / 100) * width, width - half));
+		// Only a tooltip that actually overflows takes the pointer. It overlaps
+		// the top of the track, so making it hoverable unconditionally would put
+		// a dead strip over the glyphs underneath it.
+		scrollable = tooltip.scrollHeight > tooltip.clientHeight;
+		if (scrollable) tooltip.scrollTop = 0;
+	}
+
+	function showTooltip(index: number, percent: number) {
+		hovered = index;
+		// Measured after the DOM has the content.
+		queueMicrotask(() => placeTooltip(percent));
+	}
+
+	function hideTooltip(e: MouseEvent) {
+		// A scrollable tooltip has to survive the pointer moving into it, or its
+		// scrollbar is unreachable: leaving the glyph is what normally dismisses
+		// it, and the tooltip is not inside the glyph container.
+		const into = e.relatedTarget;
+		if (scrollable && into instanceof Node && tooltip?.contains(into)) return;
+		hovered = null;
+	}
+
+	const scrubs = $derived(onscrub !== undefined || onscrubstart !== undefined);
+</script>
+
+<div
+	class="vod-timeline card relative mt-4 p-4"
+	style="--tl-ours:{ours}; --tl-theirs:{theirs}"
+>
+	<div class="timeline-head mb-3 flex items-start justify-between gap-4">
+		<div class="flex min-h-10 min-w-0 flex-col gap-1">
+			{#if view.kind === 'curve'}
+				<p class="timeline-figures m-0 flex flex-wrap items-baseline gap-x-3 text-sm tabular-nums">
+					<span class="font-medium">{view.label}</span>
+					<span>{atPlayhead}<span class="text-muted">{` at ${playheadTime}`}</span></span>
+					<span>{view.end}<span class="text-muted">{' at end'}</span></span>
+				</p>
+				<p class="timeline-legend m-0 flex items-center gap-3 text-xs text-muted">
+					<span class="inline-flex items-center gap-1.5">
+						<span class="size-2.5 rounded-sm" style="background-color:var(--tl-ours)"></span>
+						{view.side === 'blue' ? 'Blue, your side' : 'Red, your side'}
+					</span>
+					<span class="inline-flex items-center gap-1.5">
+						<span class="size-2.5 rounded-sm" style="background-color:var(--tl-theirs)"></span>
+						{view.side === 'blue' ? 'Red' : 'Blue'}
+					</span>
+				</p>
+			{:else}
+				<p class="timeline-summary m-0 min-h-5 text-sm text-muted">{view.summary}</p>
+			{/if}
+		</div>
+		{#if onmetric}
+			<div
+				class="timeline-metric segmented shrink-0"
+				role="radiogroup"
+				aria-label="Metric"
+				hidden={view.picker === 'hidden'}
+			>
+				{#each METRICS as m (m.value)}
+					<button
+						type="button"
+						role="radio"
+						class="btn h-7 px-3 font-normal {metric === m.value ? 'btn-secondary' : 'btn-ghost'}"
+						aria-checked={metric === m.value}
+						disabled={view.picker === 'disabled'}
+						onclick={() => onmetric(m.value)}>{m.label}</button
+					>
+				{/each}
+			</div>
+		{/if}
+	</div>
+
+	<div class="relative">
+		<!-- svelte-ignore a11y_no_static_element_interactions: the track is a pointer-only scrub surface; keyboard seeking is the app's own player controls -->
+		<div
+			class="timeline-body relative h-22 overflow-hidden rounded-md bg-bg {scrubs
+				? 'cursor-pointer touch-none'
+				: ''}"
+			bind:this={body}
+			bind:clientWidth={bodyWidth}
+			onpointerdown={onscrubstart
+				? (e) => {
+						// A press on a glyph jumps precisely rather than seeking to the glyph's
+						// pixel position.
+						if ((e.target as HTMLElement).closest('[data-cluster]')) return;
+						onscrubstart(e.currentTarget as HTMLElement, e);
+					}
+				: undefined}
+			onpointermove={onscrub ? (e) => onscrub(e.currentTarget as HTMLElement, e.clientX) : undefined}
+		>
+			{#if view.kind === 'curve'}
+				<!-- `preserveAspectRatio: none` stretches the viewBox to whatever this
+             ends up being, so no JS is involved in sizing it. -->
+				<svg
+					class="timeline-graph absolute inset-x-0 top-0 block h-[calc(100%-1.5rem)] w-full"
+					viewBox="0 0 {GRAPH_WIDTH} {GRAPH_HEIGHT}"
+					preserveAspectRatio="none"
+					aria-hidden="true"
+				>
+					<defs>
+						<clipPath id="tl-clip-ahead"
+							><rect x="0" y="0" width={GRAPH_WIDTH} height="50" /></clipPath
+						>
+						<clipPath id="tl-clip-behind"
+							><rect x="0" y="50" width={GRAPH_WIDTH} height="50" /></clipPath
+						>
+						<!-- 50% of the colour at the far edge, 4% at the baseline. -->
+						<linearGradient
+							id="tl-fill-ahead"
+							gradientUnits="userSpaceOnUse"
+							x1="0"
+							y1="0"
+							x2="0"
+							y2="50"
+						>
+							<stop offset="0" style="stop-color:var(--tl-ours);stop-opacity:0.5" />
+							<stop offset="1" style="stop-color:var(--tl-ours);stop-opacity:0.04" />
+						</linearGradient>
+						<linearGradient
+							id="tl-fill-behind"
+							gradientUnits="userSpaceOnUse"
+							x1="0"
+							y1="100"
+							x2="0"
+							y2="50"
+						>
+							<stop offset="0" style="stop-color:var(--tl-theirs);stop-opacity:0.5" />
+							<stop offset="1" style="stop-color:var(--tl-theirs);stop-opacity:0.04" />
+						</linearGradient>
+					</defs>
+					<path
+						class="tl-area tl-area-ahead"
+						d={view.area}
+						clip-path="url(#tl-clip-ahead)"
+						fill="url(#tl-fill-ahead)"
+						stroke="none"
+					/>
+					<path
+						class="tl-area tl-area-behind"
+						d={view.area}
+						clip-path="url(#tl-clip-behind)"
+						fill="url(#tl-fill-behind)"
+						stroke="none"
+					/>
+					<line
+						class="tl-baseline stroke-muted/60 stroke-1"
+						x1="0"
+						y1="50"
+						x2={GRAPH_WIDTH}
+						y2="50"
+						vector-effect="non-scaling-stroke"
+					/>
+					<path
+						class="tl-line fill-none stroke-text-2 stroke-2 [stroke-linejoin:round]"
+						d={view.line}
+						vector-effect="non-scaling-stroke"
+					/>
+				</svg>
+			{/if}
+
+			<div class="timeline-glyphs pointer-events-none absolute inset-x-0 top-0 bottom-6">
+				{#each clusters as cluster, index (index)}
+					{@const lead = leadMarker(cluster)}
+					{@const style = markerStyle(lead)}
+					{@const percent = windowFraction(clusterCentre(cluster), window) * 100}
+					{@const tint = TINT[markerTint(style, side)]}
+					{@const label = cluster
+						.map((m) => `${markerLabel(m)} at ${formatTime(m.videoTimeS)}`)
+						.join('; ')}
+					{#if onseek}
+						<button
+							type="button"
+							class="marker-glyph btn pointer-events-auto absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded p-0 hover:z-[3]"
+							data-space-plays="true"
+							data-cluster={index}
+							style="left:{percent.toFixed(
+								3
+							)}%; --marker-tint:{tint}; color:var(--marker-tint); background-color:color-mix(in oklab, var(--marker-tint) 25%, var(--color-surface))"
+							aria-label={label}
+							onclick={() => onseek(cluster[0]!.videoTimeS)}
+							onmouseenter={() => showTooltip(index, percent)}
+							onmouseleave={hideTooltip}
+						>
+							<ReviewIcon name={style.icon} size={12} />
+							{#if cluster.length > 1}
+								<span
+									class="glyph-badge absolute -right-1 -bottom-1 min-w-4 rounded-sm border border-border-strong bg-bg px-0.5 text-center font-mono text-xs leading-none font-medium text-text"
+									>{cluster.length}</span
+								>
+							{/if}
+						</button>
+					{:else}
+						<!-- No handlers, so no hover tooltip: the label is the accessible name. -->
+						<span
+							role="img"
+							class="marker-glyph btn absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded p-0"
+							data-cluster={index}
+							style="left:{percent.toFixed(
+								3
+							)}%; --marker-tint:{tint}; color:var(--marker-tint); background-color:color-mix(in oklab, var(--marker-tint) 25%, var(--color-surface))"
+							aria-label={label}
+						>
+							<ReviewIcon name={style.icon} size={12} />
+							{#if cluster.length > 1}
+								<span
+									class="glyph-badge absolute -right-1 -bottom-1 min-w-4 rounded-sm border border-border-strong bg-bg px-0.5 text-center font-mono text-xs leading-none font-medium text-text"
+									>{cluster.length}</span
+								>
+							{/if}
+						</span>
+					{/if}
+				{/each}
+			</div>
+
+			{@render layer?.({ fraction: (videoTimeS) => windowFraction(videoTimeS, window) })}
+
+			<div
+				class="timeline-ruler absolute inset-x-0 bottom-0 h-6 border-t border-border/40 bg-top-left bg-no-repeat text-xs text-muted"
+				style="background-image:repeating-linear-gradient(to right, color-mix(in oklab, var(--color-border) 70%, transparent) 0, color-mix(in oklab, var(--color-border) 70%, transparent) 1px, transparent 1px, transparent {minorGap}); background-size:100% 0.35rem"
+			>
+				{#each ruler.labels as t (t)}
+					<!-- The end labels would otherwise hang half their width past the
+               track and be cut off by its `overflow: hidden`, so they are
+               pinned inside instead of centred on their tick. -->
+					<span
+						class="ruler-label absolute top-1.5 -translate-x-1/2 whitespace-nowrap tabular-nums first:translate-x-0 last:-translate-x-full"
+						style="left:{((t / (window.span || 1)) * 100).toFixed(3)}%"
+					>
+						{formatTime(t)}
+					</span>
+				{/each}
+			</div>
+
+			<div
+				class="timeline-playhead pointer-events-none absolute top-0 bottom-0 z-[4] -ml-px w-px bg-text"
+				style="left:{playheadPct.toFixed(3)}%"
+			>
+				<!-- Shifted by its own share of its width, so it never leaves the
+             track: flush left at the start, flush right at the end. -->
+				<span
+					class="timeline-playhead-time absolute top-1 left-0 rounded border border-border bg-bg/95 px-1 text-xs whitespace-nowrap tabular-nums"
+					style="transform:translateX(-{playheadPct.toFixed(3)}%)">{playheadTime}</span
+				>
+			</div>
+		</div>
+
+		<!--
+      Payload strings carry other players' names, which interpolation
+      escapes. Capped in height: a dense teamfight clusters into a list long
+      enough to run off the top of the window, and past the cap it scrolls,
+      since every marker in a cluster is one the user asked about by hovering
+      it. Transparent to the pointer unless it overflows (`data-scrollable`),
+      because it overlaps the top of the track and would make the glyphs
+      beneath it unhoverable.
+    -->
+		<!-- svelte-ignore a11y_no_static_element_interactions: the tooltip only keeps itself open while the pointer is over it, which is not an action -->
+		<div
+			class="timeline-tooltip absolute bottom-[calc(100%-0.5rem)] z-10 flex max-h-56 w-max max-w-88 -translate-x-1/2 flex-col gap-1 overflow-y-auto rounded border border-border bg-bg/95 px-2 py-1 text-xs whitespace-nowrap shadow-lg data-[scrollable=false]:pointer-events-none"
+			bind:this={tooltip}
+			hidden={hovered === null}
+			data-scrollable={scrollable}
+			style="left:{tooltipLeft}px"
+			onmouseleave={hideTooltip}
+		>
+			{#if hoveredCluster}
+				{#each hoveredCluster as marker, i (i)}
+					{@const style = markerStyle(marker)}
+					<span class="tooltip-row flex items-center gap-2">
+						<span style="color:{TINT[markerTint(style, side)]}"
+							><ReviewIcon name={style.icon} size={12} /></span
+						>{markerLabel(marker)}
+						<MarkerTimes {marker} />
+					</span>
+				{/each}
+			{/if}
+		</div>
+	</div>
+</div>

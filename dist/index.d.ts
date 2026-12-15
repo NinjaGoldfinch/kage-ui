@@ -5,6 +5,10 @@ export { RULER_STEPS, MAX_RULER_LABELS, GRAPH_WIDTH, GRAPH_HEIGHT, METRIC_META, 
 export type { MetricKey, GraphView } from './timeline/graph.js';
 export { MARKER_STYLE, HIDDEN_KINDS, markerStyle, markerTint, markerLabel, multikillLabel, isElder, isShown, splitByFootage } from './timeline/markers.js';
 export type { IconKey, TintKey, MarkerStyle, MarkerFootage } from './timeline/markers.js';
-export { CLUSTER_PX, MARKER_PRIORITY, markerRank, clusterMarkers, leadMarker, clusterCentre } from './timeline/clusters.js';
+export { CLUSTER_PX, ASSUMED_TRACK_WIDTH_PX, MARKER_PRIORITY, markerRank, clusterMarkers, leadMarker, clusterCentre } from './timeline/clusters.js';
 export { DEADBAND_S, nextMarker, isDeath } from './timeline/navigate.js';
 export { TINT } from './timeline/tints.js';
+export { default as Timeline } from './components/Timeline.svelte';
+export { default as ReviewIcon } from './components/ReviewIcon.svelte';
+export { default as MarkerTimes } from './components/MarkerTimes.svelte';
+export { default as Select } from './components/Select.svelte';

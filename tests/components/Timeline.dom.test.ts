@@ -1,0 +1,440 @@
+import { createRawSnippet, flushSync, mount, unmount, type ComponentProps } from 'svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import Timeline from '../../src/lib/components/Timeline.svelte';
+import { ASSUMED_TRACK_WIDTH_PX } from '../../src/lib/timeline/clusters.js';
+import type { MetricKey } from '../../src/lib/timeline/graph.js';
+import type { AdvantageSample, Side, TimelineMarker } from '../../src/lib/timeline/types.js';
+import { viewingWindow } from '../../src/lib/timeline/window.js';
+import { resizeTo } from '../support/resize.js';
+import LayeredTimeline from '../support/LayeredTimeline.svelte';
+import { reactive } from '../support/reactive.svelte.js';
+
+/**
+ * The timeline's five states and its playhead, ported from the recorder's
+ * `Timeline.test.ts`.
+ *
+ * jsdom reports every element as zero wide, and until the track is measured
+ * the timeline lays markers out at `ASSUMED_TRACK_WIDTH_PX`. Tests that need a
+ * width say so with `resizeTo`.
+ */
+
+const marker = (over: Partial<TimelineMarker> = {}): TimelineMarker => ({
+	kind: 'kill',
+	videoTimeS: 0,
+	...over
+});
+
+const sample = (over: Partial<AdvantageSample> = {}): AdvantageSample => ({
+	videoTimeS: 0,
+	gold: null,
+	kills: null,
+	cs: null,
+	...over
+});
+
+type Props = ComponentProps<typeof Timeline>;
+
+let host: HTMLElement | null = null;
+let instance: Record<string, unknown> | null = null;
+
+const ALL_CALLBACKS = {
+	onmetric: () => {},
+	onseek: () => {},
+	onscrub: () => {},
+	onscrubstart: () => {}
+};
+
+function render(over: Partial<Props> = {}) {
+	host = document.createElement('div');
+	document.body.append(host);
+	instance = mount(Timeline, {
+		target: host,
+		props: {
+			markers: [],
+			samples: [],
+			side: 'blue' as Side | null,
+			metric: 'gold' as MetricKey,
+			window: viewingWindow(0, 600, 600),
+			currentTimeS: 0,
+			...ALL_CALLBACKS,
+			...over
+		}
+	});
+	return host;
+}
+
+const picker = (el: HTMLElement) => el.querySelector<HTMLElement>('.timeline-metric');
+const items = (el: HTMLElement) => [
+	...(picker(el)?.querySelectorAll<HTMLButtonElement>('button') ?? [])
+];
+const track = (el: HTMLElement) => el.querySelector<HTMLElement>('.timeline-body')!;
+
+afterEach(async () => {
+	if (instance) await unmount(instance, { outro: false });
+	host?.remove();
+	instance = null;
+	host = null;
+});
+
+describe("the graph's states", () => {
+	it('hides the picker entirely when there is no data at all', () => {
+		const el = render({ samples: [] });
+		expect(el.textContent).toContain('No metric data for this recording');
+		expect(picker(el)?.hidden).toBe(true);
+		expect(el.querySelector('.timeline-graph')).toBeNull();
+	});
+
+	it('disables the picker when the sign of every diff is unknowable', () => {
+		// **The state that matters most.** Drawing the curve anyway would risk
+		// telling someone they were ahead in a game they lost. The picker is
+		// disabled rather than hidden: the data exists, it just cannot be read.
+		const el = render({ side: null, samples: [sample({ gold: 500 })] });
+		expect(el.textContent).toContain('Team side unknown');
+		expect(picker(el)?.hidden).toBe(false);
+		expect(items(el)).toHaveLength(4);
+		expect(items(el).every((b) => b.disabled)).toBe(true);
+	});
+
+	it('leaves the picker usable when the user turned the graph off', () => {
+		// A choice, not an absence.
+		const el = render({
+			metric: 'none',
+			samples: [sample({ gold: 1, videoTimeS: 1 }), sample({ gold: 2, videoTimeS: 2 })]
+		});
+		expect(el.querySelector('.timeline-graph')).toBeNull();
+		expect(items(el).some((b) => b.disabled)).toBe(false);
+		expect(items(el).find((b) => b.getAttribute('aria-checked') === 'true')?.textContent).toBe(
+			'Off'
+		);
+	});
+
+	it('gives gold its own message', () => {
+		const samples = [sample({ videoTimeS: 1 }), sample({ videoTimeS: 2 })];
+		expect(render({ samples, metric: 'gold' }).textContent).toContain(
+			'No gold data for this recording'
+		);
+	});
+
+	it("draws the curve, the baseline and both filled halves", () => {
+		const el = render({
+			samples: [sample({ gold: -1000, videoTimeS: 0 }), sample({ gold: 2000, videoTimeS: 600 })]
+		});
+		const svg = el.querySelector('.timeline-graph');
+		expect(svg).not.toBeNull();
+		expect(svg?.querySelectorAll('.tl-area')).toHaveLength(2);
+		expect(svg?.querySelector('.tl-baseline')).not.toBeNull();
+		expect(svg?.querySelector('.tl-line')?.getAttribute('d')).toContain('M');
+		expect(el.textContent).toContain('+2.0k at end');
+	});
+
+	it('reports a metric change rather than applying it itself', () => {
+		// The app owns the choice, so a second view of the same recording cannot
+		// disagree with this one.
+		const onmetric = vi.fn();
+		const el = render({
+			samples: [sample({ gold: 1, videoTimeS: 1 }), sample({ gold: 2, videoTimeS: 2 })],
+			onmetric
+		});
+		items(el)
+			.find((b) => b.textContent === 'CS')
+			?.click();
+		expect(onmetric).toHaveBeenCalledWith('cs');
+	});
+
+	const twoSamples = () => [
+		sample({ gold: -1000, videoTimeS: 0 }),
+		sample({ gold: 2000, videoTimeS: 600 })
+	];
+	const oursOf = (el: HTMLElement) =>
+		el.querySelector<HTMLElement>('.vod-timeline')?.style.getPropertyValue('--tl-ours');
+
+	it("fills our side's half with team-blue when we are ORDER", () => {
+		const el = render({ side: 'blue', samples: twoSamples() });
+		expect(oursOf(el)).toBe('var(--color-team-blue)');
+		expect(el.querySelector('.tl-area-ahead')?.getAttribute('fill')).toBe('url(#tl-fill-ahead)');
+		expect(el.querySelector('.timeline-legend')?.textContent).toMatch(/Blue, your side\s*Red/);
+	});
+
+	it("fills our side's half with team-red when we are CHAOS", () => {
+		const el = render({ side: 'red', samples: twoSamples() });
+		expect(oursOf(el)).toBe('var(--color-team-red)');
+		expect(el.querySelector('.timeline-legend')?.textContent).toMatch(/Red, your side\s*Blue/);
+	});
+
+	it('draws no legend when the side is unknown', () => {
+		const el = render({ side: null, samples: twoSamples() });
+		expect(el.querySelector('.timeline-legend')).toBeNull();
+		expect(el.querySelector('.timeline-graph')).toBeNull();
+	});
+
+	it('shows the figure at the playhead and at the end', () => {
+		const el = render({ side: 'blue', samples: twoSamples(), currentTimeS: 300 });
+		const figures = el.querySelector('.timeline-figures')?.textContent ?? '';
+		expect(figures).toContain('Gold diff');
+		expect(figures).toContain('-1.0k at 5:00');
+		expect(figures).toContain('+2.0k at end');
+	});
+});
+
+describe('the ruler', () => {
+	it('labels from zero, which is where the window starts', () => {
+		// The ruler reads 0:00 where the player starts, so the skipped loading
+		// screen is not a stretch of timeline with nothing in it.
+		const labels = render().querySelectorAll('.ruler-label');
+		expect(labels.length).toBeGreaterThan(1);
+		expect(labels[0]!.textContent?.trim()).toBe('0:00');
+	});
+
+	it('renders nothing to measure against for an empty window', () => {
+		const el = render({ window: viewingWindow(0, null, 0) });
+		expect(el.querySelectorAll('.ruler-label')).toHaveLength(0);
+	});
+});
+
+describe('the playhead', () => {
+	it('sits at the fraction of the window the video is at', () => {
+		const el = render({ window: viewingWindow(0, 100, 100), currentTimeS: 50 });
+		// Parsed rather than compared as a string: jsdom normalises "50.000%".
+		const left = el.querySelector<HTMLElement>('.timeline-playhead')?.style.left ?? '';
+		expect(Number.parseFloat(left)).toBeCloseTo(50);
+	});
+
+	it('is pinned at zero before anything has loaded', () => {
+		const el = render({ window: viewingWindow(0, null, 0), currentTimeS: 0 });
+		const left = el.querySelector<HTMLElement>('.timeline-playhead')?.style.left ?? '';
+		expect(Number.parseFloat(left)).toBe(0);
+	});
+});
+
+describe('markers', () => {
+	// Replaces the recorder's "draws no glyphs when the body has no measured
+	// width": markers are laid out at an assumed width until the track is measured.
+	it('lays markers out at the assumed width until the track is measured', () => {
+		expect(ASSUMED_TRACK_WIDTH_PX).toBe(640);
+		// 30 s of a 600 s window is 32 px at 640 px: two glyphs.
+		const el = render({
+			markers: [marker({ videoTimeS: 0 }), marker({ videoTimeS: 30 })]
+		});
+		expect(el.querySelectorAll('.marker-glyph')).toHaveLength(2);
+		expect(el.querySelector('.glyph-badge')).toBeNull();
+
+		// 15 px at 300 px: one glyph holding both.
+		resizeTo(track(el), 300);
+		flushSync();
+		expect(el.querySelectorAll('.marker-glyph')).toHaveLength(1);
+		expect(el.querySelector('.glyph-badge')?.textContent).toBe('2');
+	});
+});
+
+describe('the cluster tooltip', () => {
+	/**
+	 * jsdom lays nothing out, so every measurement the placement reads is zero
+	 * unless it is stubbed. These stub only what the code actually reads, which
+	 * is the width of the body, the tooltip's own width, and whether its content
+	 * overflows.
+	 */
+	function widen(el: HTMLElement, width = 400) {
+		resizeTo(track(el), width);
+		flushSync();
+	}
+
+	function hover(el: HTMLElement) {
+		const glyph = el.querySelector<HTMLElement>('.marker-glyph');
+		if (!glyph) throw new Error('no marker glyph');
+		glyph.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+		return glyph;
+	}
+
+	/**
+	 * Hovers, measures, hovers again.
+	 *
+	 * The tooltip does not exist until something is hovered, so its dimensions
+	 * cannot be stubbed before the first hover, and placement reads them. The
+	 * second hover is what places it with the measurements in hand.
+	 */
+	async function openTooltip(el: HTMLElement, { width = 100, overflows = false } = {}) {
+		hover(el);
+		await Promise.resolve();
+		const tooltip = el.querySelector<HTMLElement>('.timeline-tooltip');
+		if (tooltip) {
+			Object.defineProperty(tooltip, 'offsetWidth', { value: width, configurable: true });
+			Object.defineProperty(tooltip, 'scrollHeight', {
+				value: overflows ? 500 : 50,
+				configurable: true
+			});
+			Object.defineProperty(tooltip, 'clientHeight', { value: 50, configurable: true });
+		}
+		hover(el);
+		await Promise.resolve();
+		return el.querySelector<HTMLElement>('.timeline-tooltip');
+	}
+
+	it('shows the markers in the cluster it was opened on', async () => {
+		const el = render({ markers: [marker({ videoTimeS: 60, kind: 'kill' })] });
+		widen(el);
+		const tooltip = await openTooltip(el);
+		expect(tooltip?.textContent).toContain('1:00');
+	});
+
+	it('stays inside the timeline at either end', async () => {
+		const el = render({ markers: [marker({ videoTimeS: 0 })] });
+		widen(el, 400);
+		const tooltip = await openTooltip(el, { width: 100 });
+		const left = Number.parseFloat(tooltip?.style.left ?? '0');
+		// Half its own width in from the edge, never off it.
+		expect(left).toBeGreaterThanOrEqual(50);
+		expect(left).toBeLessThanOrEqual(350);
+	});
+
+	it('takes the pointer only when it actually overflows', async () => {
+		// It overlaps the top of the track, so making it hoverable unconditionally
+		// would put a dead strip over the glyphs underneath.
+		const el = render({ markers: [marker({ videoTimeS: 60 })] });
+		widen(el);
+		expect((await openTooltip(el, { overflows: false }))?.dataset.scrollable).toBe('false');
+
+		const scrollable = render({ markers: [marker({ videoTimeS: 60 })] });
+		widen(scrollable);
+		expect((await openTooltip(scrollable, { overflows: true }))?.dataset.scrollable).toBe('true');
+	});
+
+	it('survives a hover before the tooltip has been laid out', async () => {
+		const el = render({ markers: [marker({ videoTimeS: 60 })] });
+		// A width, so the glyph is laid out, but nothing stubbed on the tooltip:
+		// every measurement it makes is zero, which is what a hover on the first
+		// frame really sees.
+		widen(el);
+		hover(el);
+		await Promise.resolve();
+		expect(el.querySelector('.vod-timeline')).not.toBeNull();
+	});
+
+	it("seeks to the first marker in the cluster when the glyph is pressed", () => {
+		const seeks: number[] = [];
+		const el = render({
+			markers: [marker({ videoTimeS: 90 })],
+			onseek: (t: number) => seeks.push(t)
+		});
+		widen(el);
+		el.querySelector<HTMLButtonElement>('.marker-glyph')?.click();
+		expect(seeks).toEqual([90]);
+	});
+
+	it('leaves Space to the player once it has been clicked', () => {
+		// A clicked glyph keeps focus, and a focused button takes Space for
+		// itself: without the mark, Space pressed it again and snapped the
+		// playhead back instead of playing (`ownsSpace`).
+		const el = render({ markers: [marker({ videoTimeS: 90 })] });
+		widen(el);
+		const glyph = el.querySelector<HTMLButtonElement>('.marker-glyph');
+		expect(glyph?.dataset.spacePlays).toBe('true');
+	});
+
+	it('names every marker in the cluster for a screen reader', () => {
+		const el = render({ markers: [marker({ videoTimeS: 90, kind: 'kill' })] });
+		widen(el);
+		const label = el.querySelector('.marker-glyph')?.getAttribute('aria-label');
+		expect(label).toContain('1:30');
+	});
+
+	it('names every marker of a merged cluster, in time order', () => {
+		const el = render({
+			markers: [marker({ videoTimeS: 60 }), marker({ videoTimeS: 61, kind: 'death' })]
+		});
+		widen(el, 400);
+		const label = el.querySelector('.marker-glyph')?.getAttribute('aria-label') ?? '';
+		expect(label.split('; ')).toHaveLength(2);
+		expect(label.indexOf('1:00')).toBeLessThan(label.indexOf('1:01'));
+	});
+});
+
+describe('the pointer on the track', () => {
+	it('starts a scrub on a press, but not on a glyph', () => {
+		const onscrubstart = vi.fn();
+		const el = render({ markers: [marker({ videoTimeS: 90 })], onscrubstart });
+		track(el).dispatchEvent(new Event('pointerdown', { bubbles: true }));
+		expect(onscrubstart).toHaveBeenCalledTimes(1);
+		el.querySelector('.marker-glyph')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+		expect(onscrubstart).toHaveBeenCalledTimes(1);
+	});
+
+	it('reports a move to onscrub', () => {
+		const onscrub = vi.fn();
+		const el = render({ onscrub });
+		track(el).dispatchEvent(new Event('pointermove', { bubbles: true }));
+		expect(onscrub).toHaveBeenCalledTimes(1);
+		expect(onscrub.mock.calls[0]![0]).toBe(track(el));
+	});
+
+	it('has the pointer styles when it takes input', () => {
+		const el = render();
+		expect(track(el).classList.contains('cursor-pointer')).toBe(true);
+		expect(track(el).classList.contains('touch-none')).toBe(true);
+	});
+});
+
+describe('without onseek', () => {
+	it('draws marks, not buttons, and still scrubs', () => {
+		const onscrubstart = vi.fn();
+		const el = render({ onseek: undefined, onscrubstart, markers: [marker({ videoTimeS: 90 })] });
+		expect(el.querySelector('button.marker-glyph')).toBeNull();
+		const marks = el.querySelectorAll('span.marker-glyph');
+		expect(marks).toHaveLength(1);
+		expect(marks[0]!.getAttribute('aria-label')).toContain('1:30');
+		track(el).dispatchEvent(new Event('pointerdown', { bubbles: true }));
+		expect(onscrubstart).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('without scrub callbacks', () => {
+	it('takes no pointer input and has no pointer styles', () => {
+		const el = render({ onscrub: undefined, onscrubstart: undefined });
+		const body = track(el);
+		expect(() => {
+			body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+			body.dispatchEvent(new Event('pointermove', { bubbles: true }));
+		}).not.toThrow();
+		expect(body.classList.contains('cursor-pointer')).toBe(false);
+		expect(body.classList.contains('touch-none')).toBe(false);
+	});
+});
+
+describe('the layer', () => {
+	const layerOf = createRawSnippetFor();
+
+	function createRawSnippetFor() {
+		return createRawSnippet<[{ fraction: (t: number) => number }]>((arg) => ({
+			render: () =>
+				`<i class="layered" data-a="${arg().fraction(150)}" data-b="${arg().fraction(900)}"></i>`
+		}));
+	}
+
+	it('is drawn inside the track after the markers and before the ruler', () => {
+		const el = render({ layer: layerOf });
+		const body = track(el);
+		const layered = body.querySelector('.layered');
+		expect(layered).not.toBeNull();
+		const glyphs = body.querySelector('.timeline-glyphs')!;
+		const ruler = body.querySelector('.timeline-ruler')!;
+		expect(glyphs.compareDocumentPosition(layered!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(layered!.compareDocumentPosition(ruler) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	});
+
+	it('is given the fraction of the window, clamped to it', () => {
+		const layered = render({ layer: layerOf }).querySelector<HTMLElement>('.layered')!;
+		expect(Number(layered.dataset.a)).toBe(0.25);
+		expect(Number(layered.dataset.b)).toBe(1);
+	});
+
+	it('follows the window when it changes', () => {
+		host = document.createElement('div');
+		document.body.append(host);
+		const props = reactive({ window: viewingWindow(0, 600, 600) });
+		instance = mount(LayeredTimeline, { target: host, props });
+		expect(host.querySelector<HTMLElement>('.layered')!.dataset.a).toBe('0.25');
+
+		props.window = viewingWindow(0, 300, 300);
+		flushSync();
+		expect(host.querySelector<HTMLElement>('.layered')!.dataset.a).toBe('0.5');
+	});
+});

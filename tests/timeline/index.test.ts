@@ -7,6 +7,7 @@ describe('the package entry', () => {
 	it('exports exactly these runtime names', () => {
 		expect(Object.keys(kageUi).sort()).toEqual(
 			[
+				'ASSUMED_TRACK_WIDTH_PX',
 				'CLUSTER_PX',
 				'DEADBAND_S',
 				'END_SLACK_S',
@@ -17,12 +18,16 @@ describe('the package entry', () => {
 				'MARKER_PRIORITY',
 				'MARKER_STYLE',
 				'MAX_RULER_LABELS',
+				'MarkerTimes',
 				'MAX_TAIL_CLIP_S',
 				'METRIC_META',
 				'MIN_SKIP_S',
 				'RULER_STEPS',
+				'ReviewIcon',
+				'Select',
 				'TAIL_OUT_S',
 				'TINT',
+				'Timeline',
 				'clamp',
 				'clusterCentre',
 				'clusterMarkers',
