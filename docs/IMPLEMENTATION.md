@@ -1,7 +1,7 @@
 # Implementation
 
-The task list for `kage-ui`. It starts from the seed commit, which holds the toolchain, the
-gate and, in `port/`, copies of the code being moved in. Decided in kage-plan's ADR 0020.
+The task list for `kage-ui`. It starts from the seed commit, which holds the toolchain and the
+gate. Decided in kage-plan's ADR 0020.
 
 ## How to use this file
 
@@ -73,29 +73,29 @@ list; for the web app's graph, `port/kage-api-web/web/src/lib/AdvantageGraph.sve
 `PlayerView.svelte`.
 After: U-01. Checked by: the gate.
 
-- [ ] `src/lib/utilities.css` holds the recorder's `@utility` blocks `card`, `control`,
+- [x] `src/lib/utilities.css` holds the recorder's `@utility` blocks `card`, `control`,
       `raised-ring`, `chip`, `btn`, `btn-primary`, `btn-secondary`, `btn-ghost`,
       `btn-danger`, `btn-armed` and `segmented`, unchanged. It imports nothing: the app
       imports Tailwind and `ninja-design` first (README). `package.json` exports it as
       `./utilities.css`.
-- [ ] A `server` test compiles `utilities.css` after Tailwind and `ninja-design/theme.css`
+- [x] A `server` test compiles `utilities.css` after Tailwind and `ninja-design/theme.css`
       with `@tailwindcss/node`'s `compile` and checks every utility above is emitted and
       every `var(--color-…)` it uses is a `ninja-design` token.
-- [ ] `Timeline.svelte`, `ReviewIcon.svelte`, `MarkerTimes.svelte` and `Select.svelte` move
+- [x] `Timeline.svelte`, `ReviewIcon.svelte`, `MarkerTimes.svelte` and `Select.svelte` move
       to `src/lib/components/`, on U-01's types and modules. Their look does not change.
-- [ ] `Timeline` takes `markers`, `samples`, `side`, `metric`, `window` and `currentTimeS`;
+- [x] `Timeline` takes `markers`, `samples`, `side`, `metric`, `window` and `currentTimeS`;
       `onmetric`, `onseek`, `onscrub` and `onscrubstart` are optional, and without them it
       draws no control that does nothing. The recorder's notes are not here: an optional
       `layer` snippet, given `fraction(videoTimeS)`, is drawn where the notes were.
-- [ ] Rendered on the server, `Timeline` draws the curve, the ruler and every shown marker.
+- [x] Rendered on the server, `Timeline` draws the curve, the ruler and every shown marker.
       Until the track has been measured it lays markers out for an assumed width, a named
       constant, so the server's markup and the first client render agree.
-- [ ] Each component has a `server` test (`render` from `svelte/server`) and the recorder's
+- [x] Each component has a `server` test (`render` from `svelte/server`) and the recorder's
       `Timeline.test.ts` cases run as `*.dom.test.ts`, with its `resizeTo` helper in
       `tests/support/`.
-- [ ] Nothing in `src/lib/components/` reads `window`, `document` or a size outside an
+- [x] Nothing in `src/lib/components/` reads `window`, `document` or a size outside an
       effect, `onMount` or a handler, and a test fails if a component is rendered on the
       server with `globalThis.window` undefined and throws.
-- [ ] `svelte-check` in the `check` script runs with `--fail-on-warnings`.
-- [ ] `port/` is deleted, and `CLAUDE.md` no longer names it.
-- [ ] `dist/` is rebuilt and committed.
+- [x] `svelte-check` in the `check` script runs with `--fail-on-warnings`.
+- [x] `port/` is deleted, and `CLAUDE.md` no longer names it.
+- [x] `dist/` is rebuilt and committed.

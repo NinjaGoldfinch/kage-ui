@@ -1,0 +1,27 @@
+import type { Snippet } from 'svelte';
+import { type MetricKey } from '../timeline/graph.js';
+import type { AdvantageSample, Side, TimelineMarker, ViewingWindow } from '../timeline/types.js';
+interface Props {
+    markers: readonly TimelineMarker[];
+    samples: readonly AdvantageSample[];
+    /** The map side the viewer played, or null when it is not known. */
+    side: Side | null;
+    metric: MetricKey;
+    window: ViewingWindow;
+    /** The video's position. */
+    currentTimeS: number;
+    /** Without it, no metric picker. */
+    onmetric?: ((metric: MetricKey) => void) | undefined;
+    /** Without it, markers are not buttons. */
+    onseek?: ((videoTimeS: number) => void) | undefined;
+    /** Click-to-seek and hold-to-scrub. Without both, the track takes no pointer input. */
+    onscrub?: ((track: HTMLElement, clientX: number) => void) | undefined;
+    onscrubstart?: ((track: HTMLElement, e: PointerEvent) => void) | undefined;
+    /** Drawn inside the track after the markers, given the window's own fraction. */
+    layer?: Snippet<[{
+        fraction: (videoTimeS: number) => number;
+    }]> | undefined;
+}
+declare const Timeline: import("svelte").Component<Props, {}, "">;
+type Timeline = ReturnType<typeof Timeline>;
+export default Timeline;

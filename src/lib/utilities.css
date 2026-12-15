@@ -1,0 +1,62 @@
+/*
+ * Kage's Tailwind utilities, shared by the recorder and the web app.
+ *
+ * This file imports nothing. The app must import `tailwindcss` and
+ * `ninja-design/theme.css` first, because these blocks `@apply` utilities that
+ * only exist once the theme is loaded (see README.md):
+ *
+ *   @import 'tailwindcss';
+ *   @import 'ninja-design/theme.css';
+ *   @import 'kage-ui/utilities.css';
+ */
+
+@utility card {
+  @apply rounded-lg border border-border bg-surface;
+}
+
+@utility control {
+  @apply rounded-md border border-border-strong bg-surface text-text transition-colors placeholder:text-muted;
+}
+
+@utility raised-ring {
+  @apply bg-raised text-text shadow-[inset_0_0_0_1px_var(--color-border-strong),inset_0_1px_0_color-mix(in_oklab,var(--color-text)_6%,transparent)];
+}
+
+@utility chip {
+  @apply rounded-md text-text-2 transition-colors hover:bg-raised hover:text-text;
+}
+
+@utility btn {
+  @apply inline-flex h-9 items-center justify-center gap-2 rounded-md px-4 text-sm font-medium whitespace-nowrap transition-[color,background-color,scale] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100;
+}
+
+@utility btn-primary {
+  @apply bg-accent text-accent-ink shadow-[inset_0_1px_0_color-mix(in_oklab,var(--color-text)_25%,transparent)] hover:bg-accent-hover;
+}
+
+@utility btn-secondary {
+  @apply raised-ring;
+}
+
+@utility btn-ghost {
+  @apply bg-transparent text-text-2 hover:bg-raised hover:text-text;
+}
+
+/* A secondary button that turns `loss` on hover: it ends or destroys
+ * something. */
+@utility btn-danger {
+  @apply raised-ring transition-[color,background-color,scale] hover:text-loss active:scale-[0.98];
+}
+
+/* A danger button that has been pressed once and waits for the second press. */
+@utility btn-armed {
+  @apply bg-loss/15 text-loss text-xs font-medium shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-loss)_50%,transparent)];
+}
+
+/* The container for a set of mutually exclusive choices (DESIGN.md's
+ * segmented control). Its corner is the site's own 10px, which DESIGN.md lists
+ * under "Not decided". The items are `btn`s: the current one `btn-secondary`,
+ * the rest `btn-ghost`. */
+@utility segmented {
+  @apply inline-flex flex-wrap gap-0.5 rounded-[10px] bg-surface p-0.5 ring-1 ring-border ring-inset;
+}
