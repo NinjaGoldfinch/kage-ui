@@ -1,9 +1,11 @@
 import type { Snippet } from 'svelte';
 import { type MetricKey } from '../timeline/graph.js';
-import type { AdvantageSample, Side, TimelineMarker, ViewingWindow } from '../timeline/types.js';
+import type { AdvantageSample, OwnSample, Side, TimelineMarker, ViewingWindow } from '../timeline/types.js';
 interface Props {
     markers: readonly TimelineMarker[];
     samples: readonly AdvantageSample[];
+    /** The player's own readings. Not a difference, so they need no side. */
+    own?: readonly OwnSample[];
     /** The map side the viewer played, or null when it is not known. */
     side: Side | null;
     metric: MetricKey;
@@ -12,6 +14,11 @@ interface Props {
     currentTimeS: number;
     /** Without it, no metric picker. */
     onmetric?: ((metric: MetricKey) => void) | undefined;
+    /**
+     * Makes the picker a row of links that works without script. With
+     * `onmetric` too, a plain click calls it instead of following the link.
+     */
+    metricHref?: ((metric: MetricKey) => string) | undefined;
     /** Without it, markers are not buttons. */
     onseek?: ((videoTimeS: number) => void) | undefined;
     /** Click-to-seek and hold-to-scrub. Without both, the track takes no pointer input. */

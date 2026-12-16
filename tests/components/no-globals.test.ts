@@ -80,6 +80,18 @@ describe('rendering on the server', () => {
 						layer
 					}
 				}).body,
+				render(Timeline, {
+					props: {
+						...base,
+						own: [
+							{ videoTimeS: 0, gold: 500, cs: 0, level: 1 },
+							{ videoTimeS: 600, gold: 9000, cs: 90, level: 12 }
+						],
+						metric: 'my-gold' as const,
+						metricHref: (m: string) => `?metric=${m}`,
+						onseek: noop
+					}
+				}).body,
 				render(Timeline, { props: base }).body,
 				render(Timeline, { props: { ...base, side: null } }).body,
 				render(MarkerTimes, { props: { marker: { kind: 'kill', videoTimeS: 5, gameTimeS: 9 } } })

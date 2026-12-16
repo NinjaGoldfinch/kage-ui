@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
+	availableMetrics,
+	defaultMetric,
 	downsample,
 	graphView,
+	isOwnMetric,
+	isTeamMetric,
 	MAX_RULER_LABELS,
 	metricAt,
 	RULER_STEPS,
 	rulerStep,
-	sideFromTeam
+	sideFromTeam,
+	valueText
 } from '../../src/lib/timeline/graph.js';
 import type { MetricKey } from '../../src/lib/timeline/graph.js';
-import type { AdvantageSample, Side } from '../../src/lib/timeline/types.js';
+import type { AdvantageSample, OwnSample, Side } from '../../src/lib/timeline/types.js';
 import { viewingWindow, windowFraction } from '../../src/lib/timeline/window.js';
 
 describe('downsample', () => {
@@ -84,7 +89,7 @@ const view = (
 	samples: AdvantageSample[],
 	metric: MetricKey = 'gold',
 	side: Side | null = 'blue'
-) => graphView(samples, metric, side, win, windowFraction);
+) => graphView(samples, [], metric, side, win, windowFraction);
 
 describe('graphView', () => {
 	it('says there is no data at all when there are no samples', () => {
@@ -100,7 +105,8 @@ describe('graphView', () => {
 		// they lost.
 		const v = view([sample({ gold: 500, videoTimeS: 1 })], 'gold', null);
 		expect(v.kind).toBe('noSide');
-		expect(v.picker).toBe('disabled');
+		expect(v.picker).toBe('shown');
+		expect(v.disabled).toEqual(['gold', 'kills', 'cs']);
 		expect(v.summary).toContain('Team side unknown');
 		expect(v.summary).toBe('Team side unknown — diff unavailable');
 	});
@@ -109,7 +115,7 @@ describe('graphView', () => {
 		const v = view([sample({ gold: 1 })], 'none');
 		expect(v.kind).toBe('noMetric');
 		// The picker stays usable: this is a choice, not an absence.
-		expect(v.picker).toBe('enabled');
+		expect(v.picker).toBe('shown');
 		expect(v.summary).toBe('');
 	});
 
@@ -278,5 +284,214 @@ describe('metricAt', () => {
 		expect(metricAt(s, 'kills', 'red', 1)).toBe(2);
 		expect(metricAt(s, 'cs', 'red', 1)).toBe(3);
 		expect(metricAt(s, 'none', 'red', 1)).toBeNull();
+	});
+});
+
+// --- Your own stats --------------------------------------------------------
+
+const mine = (over: Partial<OwnSample> = {}): OwnSample => ({
+	videoTimeS: 0,
+	gold: null,
+	cs: null,
+	level: null,
+	...over
+});
+
+const ownRows: OwnSample[] = [
+	mine({ videoTimeS: 0, gold: 500, cs: 0, level: 1 }),
+	mine({ videoTimeS: 50, gold: 6000, cs: 90, level: 6 }),
+	mine({ videoTimeS: 100, gold: 12345, cs: 180, level: 11 })
+];
+const ownView = (
+	own: OwnSample[],
+	metric: MetricKey,
+	side: Side | null = 'blue',
+	samples: AdvantageSample[] = []
+) => graphView(samples, own, metric, side, win, windowFraction);
+
+describe('isTeamMetric and isOwnMetric', () => {
+	it('tell the two kinds apart', () => {
+		expect(['gold', 'kills', 'cs'].every((m) => isTeamMetric(m as MetricKey))).toBe(true);
+		expect(['my-gold', 'my-cs', 'my-level'].every((m) => isOwnMetric(m as MetricKey))).toBe(true);
+		expect(isTeamMetric('none')).toBe(false);
+		expect(isOwnMetric('none')).toBe(false);
+		expect(isOwnMetric('gold')).toBe(false);
+	});
+});
+
+describe('availableMetrics', () => {
+	const some = [sample({ videoTimeS: 1 })];
+
+	it('is empty with nothing', () => {
+		expect(availableMetrics([], [])).toEqual([]);
+	});
+
+	it('offers the three team metrics when there are samples', () => {
+		expect(availableMetrics(some, [])).toEqual(['gold', 'kills', 'cs']);
+	});
+
+	it('offers an own metric only with two finite values', () => {
+		expect(availableMetrics([], [mine({ gold: 1 })])).toEqual([]);
+		expect(availableMetrics([], [mine({ gold: 1 }), mine({ gold: 2, videoTimeS: 1 })])).toEqual([
+			'my-gold'
+		]);
+	});
+
+	it('does not count null, NaN or infinite values', () => {
+		const own = [
+			mine({ gold: null, cs: NaN, level: 1 }),
+			mine({ gold: 5, cs: Infinity, level: Infinity, videoTimeS: 1 }),
+			mine({ gold: null, cs: 3, level: NaN, videoTimeS: 2 })
+		];
+		expect(availableMetrics([], own)).toEqual([]);
+	});
+
+	it('lists team metrics, then own ones in order', () => {
+		expect(availableMetrics(some, ownRows)).toEqual([
+			'gold',
+			'kills',
+			'cs',
+			'my-gold',
+			'my-cs',
+			'my-level'
+		]);
+	});
+});
+
+describe('defaultMetric', () => {
+	const gold = [sample({ gold: 1, videoTimeS: 0 }), sample({ gold: 2, videoTimeS: 1 })];
+
+	it('is gold with a side and two gold values', () => {
+		expect(defaultMetric(gold, ownRows, 'blue')).toBe('gold');
+	});
+
+	it('is the first own metric when gold cannot be read', () => {
+		expect(defaultMetric(gold, ownRows, null)).toBe('my-gold');
+		expect(defaultMetric([sample({ gold: 1 })], [ownRows[0]!, ownRows[1]!], 'red')).toBe('my-gold');
+		const csOnly = ownRows.map((o) => mine({ videoTimeS: o.videoTimeS, cs: o.cs }));
+		expect(defaultMetric([], csOnly, 'blue')).toBe('my-cs');
+	});
+
+	it('is gold when there are samples, so the message shows', () => {
+		expect(defaultMetric(gold, [], null)).toBe('gold');
+		expect(defaultMetric([sample()], [], 'blue')).toBe('gold');
+	});
+
+	it('is none with nothing', () => {
+		expect(defaultMetric([], [], 'blue')).toBe('none');
+	});
+});
+
+describe('graphView for own metrics', () => {
+	it.each([
+		['my-gold', 'Your gold'],
+		['my-cs', 'Your CS'],
+		['my-level', 'Your level']
+	] as const)('draws %s on a 0-to-max scale', (metric, label) => {
+		const v = ownView(ownRows, metric);
+		if (v.kind !== 'curve') throw new Error(v.kind);
+		expect(v.label).toBe(label);
+		expect(v.mirrored).toBe(false);
+		expect(v.area).toMatch(/^M[\d.]+ 100 /);
+		expect(v.area).toMatch(/ 100 Z$/);
+		const ys = [...v.line.matchAll(/[ML][\d.]+ ([\d.]+)/g)].map((m) => Number(m[1]));
+		expect(ys.every((y) => y >= 10 && y <= 100)).toBe(true);
+		expect(Math.min(...ys)).toBe(10);
+		expect(ys[ys.length - 1]).toBe(10);
+	});
+
+	it('works with no side', () => {
+		const v = ownView(ownRows, 'my-gold', null);
+		if (v.kind !== 'curve') throw new Error(v.kind);
+		expect(v.side).toBeNull();
+		expect(v.disabled).toEqual(['gold', 'kills', 'cs']);
+	});
+
+	it('summarises with a grouped number', () => {
+		const v = ownView(ownRows, 'my-gold');
+		expect(v.summary).toBe('Your gold · 12,345 at end');
+		if (v.kind === 'curve') expect(v.end).toBe('12,345');
+	});
+
+	it('keeps a team metric on its side, mirrored', () => {
+		const v = view([sample({ gold: 1 }), sample({ gold: 2, videoTimeS: 1 })]);
+		if (v.kind !== 'curve') throw new Error(v.kind);
+		expect(v.mirrored).toBe(true);
+		expect(v.disabled).toEqual([]);
+	});
+
+	it('still refuses a team metric with no side, even beside own data', () => {
+		const v = ownView(ownRows, 'gold', null, [sample({ gold: 1 })]);
+		expect(v.kind).toBe('noSide');
+		expect(v.disabled).toEqual(['gold', 'kills', 'cs']);
+	});
+
+	it('keeps none with no side as noSide when nothing own is on offer', () => {
+		expect(ownView([], 'none', null, [sample({ gold: 1 })]).kind).toBe('noSide');
+		expect(ownView(ownRows, 'none', null, [sample({ gold: 1 })]).kind).toBe('noMetric');
+	});
+
+	it('is noSamples only when samples and own are both empty', () => {
+		expect(ownView([], 'my-gold').kind).toBe('noSamples');
+		// One own value offers nothing, so with no samples either there is no data.
+		expect(ownView([mine({ gold: 1 })], 'my-gold').kind).toBe('noSamples');
+		expect(ownView(ownRows, 'my-gold').kind).toBe('curve');
+	});
+
+	it('is tooSparse with its own message', () => {
+		const one = [mine({ gold: 1, cs: 1, level: 1 })];
+		expect(ownView(one, 'my-gold', 'blue', [sample()])).toMatchObject({
+			kind: 'tooSparse',
+			summary: 'No gold data for this recording'
+		});
+		expect(ownView(one, 'my-cs', 'blue', [sample()]).summary).toBe('Not enough data to plot');
+		expect(ownView(one, 'my-level', 'blue', [sample()]).summary).toBe('Not enough data to plot');
+	});
+
+	it('draws a flat zero series along the bottom', () => {
+		const zeros = [mine({ gold: 0 }), mine({ gold: 0, videoTimeS: 10 })];
+		const v = ownView(zeros, 'my-gold');
+		if (v.kind !== 'curve') throw new Error(v.kind);
+		expect(v.line).toContain(' 100.00');
+	});
+});
+
+describe('valueText', () => {
+	const team = [
+		sample({ videoTimeS: 10, gold: 1234, kills: 2, cs: -3 }),
+		sample({ videoTimeS: 20, gold: null, kills: null, cs: null })
+	];
+	const text = (t: number, m: MetricKey, side: Side | null = 'blue', origin?: number) =>
+		valueText(t, team, ownRows, m, side, origin);
+
+	it('names the team metrics with their own format', () => {
+		expect(text(15, 'gold')).toBe('0:15, gold +1.2k');
+		expect(text(15, 'kills')).toBe('0:15, kills +2');
+		expect(text(15, 'cs')).toBe('0:15, CS -3');
+	});
+
+	it('names the own metrics', () => {
+		expect(text(100, 'my-gold')).toBe('1:40, 12,345 gold');
+		expect(text(60, 'my-cs')).toBe('1:00, 90 CS');
+		expect(text(100, 'my-level')).toBe('1:40, level 11');
+	});
+
+	it('is just the time for none, before the first value, or with no side for a team metric', () => {
+		expect(text(15, 'none')).toBe('0:15');
+		expect(text(5, 'gold')).toBe('0:05');
+		expect(text(15, 'gold', null)).toBe('0:15');
+		expect(valueText(5, team, [mine({ videoTimeS: 10, gold: 1 })], 'my-gold', null)).toBe('0:05');
+		expect(text(15, 'my-gold', null)).toBe('0:15, 500 gold');
+	});
+
+	it('takes the last finite value at or before the time', () => {
+		expect(text(25, 'gold')).toBe('0:25, gold +1.2k');
+		const nan = [mine({ gold: 7 }), mine({ videoTimeS: 5, gold: NaN })];
+		expect(valueText(9, [], nan, 'my-gold', null)).toBe('0:09, 7 gold');
+	});
+
+	it('measures the time from the origin, as the playhead label does', () => {
+		expect(text(210, 'my-gold', 'blue', 90)).toBe('2:00, 12,345 gold');
+		expect(text(30, 'none', 'blue', 90)).toBe('0:00');
 	});
 });

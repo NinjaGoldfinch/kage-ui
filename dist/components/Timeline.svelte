@@ -6,6 +6,18 @@
   and the area below is the other's, in the map side's own colour
   (`--tl-ours`, `--tl-theirs`), never win and loss: we can be on either side.
 
+  The player's own gold, CS and level (`own`) are drawn as one line on a
+  0-to-max scale instead: they are not a difference, so they need no side.
+
+  **The metric picker works without script** when `metricHref` is given: it is
+  a row of links, and with `onmetric` as well a plain click is intercepted.
+
+  With `onseek`, the graph is a `role="slider"` with a value text, for screen
+  readers. It has no key handler of its own: both apps bind the arrow keys on
+  the document, and a second handler would step twice.
+
+  SVG ids are built from `$props.id()`, so two timelines on a page share none.
+
   **Every control is optional, and one that would do nothing is not drawn.**
   Without `onmetric` there is no metric picker; without `onseek` the markers
   are plain marks, not buttons, and so have no hover tooltip either; without
@@ -32,19 +44,29 @@
 		leadMarker
 	} from '../timeline/clusters.js';
 	import {
+		availableMetrics,
 		GRAPH_HEIGHT,
 		GRAPH_WIDTH,
 		graphView,
+		isOwnMetric,
 		MAX_RULER_LABELS,
 		METRIC_META,
 		type MetricKey,
 		metricAt,
+		ownAt,
 		RULER_STEPS,
-		rulerStep
+		rulerStep,
+		valueText
 	} from '../timeline/graph.js';
 	import { markerLabel, markerStyle, markerTint } from '../timeline/markers.js';
 	import { TINT } from '../timeline/tints.js';
-	import type { AdvantageSample, Side, TimelineMarker, ViewingWindow } from '../timeline/types.js';
+	import type {
+		AdvantageSample,
+		OwnSample,
+		Side,
+		TimelineMarker,
+		ViewingWindow
+	} from '../timeline/types.js';
 	import { windowFraction } from '../timeline/window.js';
 	import MarkerTimes from './MarkerTimes.svelte';
 	import ReviewIcon from './ReviewIcon.svelte';
@@ -52,6 +74,8 @@
 	interface Props {
 		markers: readonly TimelineMarker[];
 		samples: readonly AdvantageSample[];
+		/** The player's own readings. Not a difference, so they need no side. */
+		own?: readonly OwnSample[];
 		/** The map side the viewer played, or null when it is not known. */
 		side: Side | null;
 		metric: MetricKey;
@@ -60,6 +84,11 @@
 		currentTimeS: number;
 		/** Without it, no metric picker. */
 		onmetric?: ((metric: MetricKey) => void) | undefined;
+		/**
+		 * Makes the picker a row of links that works without script. With
+		 * `onmetric` too, a plain click calls it instead of following the link.
+		 */
+		metricHref?: ((metric: MetricKey) => string) | undefined;
 		/** Without it, markers are not buttons. */
 		onseek?: ((videoTimeS: number) => void) | undefined;
 		/** Click-to-seek and hold-to-scrub. Without both, the track takes no pointer input. */
@@ -72,40 +101,80 @@
 	const {
 		markers,
 		samples,
+		own = [],
 		side,
 		metric,
 		window,
 		currentTimeS,
 		onmetric,
+		metricHref,
 		onseek,
 		onscrub,
 		onscrubstart,
 		layer
 	}: Props = $props();
 
-	const METRICS: { value: MetricKey; label: string }[] = [
-		{ value: 'gold', label: 'Gold' },
-		{ value: 'kills', label: 'Kills' },
-		{ value: 'cs', label: 'CS' },
-		{ value: 'none', label: 'Off' }
-	];
+	const uid = $props.id();
+
+	const PICKER_LABEL: Record<MetricKey, string> = {
+		gold: 'Gold',
+		kills: 'Kills',
+		cs: 'CS',
+		'my-gold': 'Your gold',
+		'my-cs': 'Your CS',
+		'my-level': 'Your level',
+		none: 'Off'
+	};
+
+	const SLIDER_LABEL: Record<Exclude<MetricKey, 'none'>, string> = {
+		gold: 'Gold difference over the recording',
+		kills: 'Kill difference over the recording',
+		cs: 'CS difference over the recording',
+		'my-gold': 'Your gold over the recording',
+		'my-cs': 'Your CS over the recording',
+		'my-level': 'Your level over the recording'
+	};
+
+	const offered = $derived<MetricKey[]>([...availableMetrics(samples, own), 'none']);
+	// `Off` goes with the rest when nothing else can be chosen: with no side and
+	// no own data every item is unavailable.
+	function isDisabled(m: MetricKey): boolean {
+		if (view.disabled.includes(m)) return true;
+		return m === 'none' && offered.every((o) => o === 'none' || view.disabled.includes(o));
+	}
+
+	/** A plain primary click is the app's; Ctrl, Meta, Shift, Alt and other buttons keep the browser's. */
+	function plainClick(e: MouseEvent): boolean {
+		return e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey;
+	}
 
 	let body = $state<HTMLElement>();
 	let tooltip = $state<HTMLElement>();
 	let bodyWidth = $state(0);
 
-	const view = $derived(graphView(samples, metric, side, window, windowFraction));
+	const view = $derived(graphView(samples, own, metric, side, window, windowFraction));
 	const playheadPct = $derived(windowFraction(currentTimeS, window) * 100);
 
 	// Our side's colour and the other's, for the fill, the legend and the markers.
 	const ours = $derived(side === 'red' ? TINT['team-red'] : TINT['team-blue']);
 	const theirs = $derived(side === 'red' ? TINT['team-blue'] : TINT['team-red']);
+	// The own curve's fill. **Not in DESIGN.md: the owner's choice.** Built as
+	// `text-2` whatever the side; this is the one place to change it.
+	const ownTint = TINT['text-2'];
+
+	const slider = $derived(onseek !== undefined && view.kind === 'curve');
+	// Clamped, as the playhead can sit in the lead-in or past the window's end.
+	const valueMin = $derived(Math.floor(window.start));
+	const valueMax = $derived(Math.floor(window.end));
+	const valueNow = $derived(Math.min(valueMax, Math.max(valueMin, Math.floor(currentTimeS))));
 
 	// The figure at the playhead and at the end, and the playhead's own time, all
 	// measured from the window's start as the controls and the ruler are.
 	const atPlayhead = $derived.by(() => {
 		if (view.kind !== 'curve' || metric === 'none') return '—';
-		const value = metricAt(samples, metric, side, currentTimeS);
+		const value = isOwnMetric(metric)
+			? ownAt(own, metric, currentTimeS)
+			: metricAt(samples, metric, side, currentTimeS);
 		return value === null ? '—' : METRIC_META[metric].format(value);
 	});
 	const playheadTime = $derived(formatTime(Math.max(0, currentTimeS - window.start)));
@@ -186,7 +255,7 @@
 
 <div
 	class="vod-timeline card relative mt-4 p-4"
-	style="--tl-ours:{ours}; --tl-theirs:{theirs}"
+	style="--tl-ours:{ours}; --tl-theirs:{theirs}; --tl-own:{ownTint}"
 >
 	<div class="timeline-head mb-3 flex items-start justify-between gap-4">
 		<div class="flex min-h-10 min-w-0 flex-col gap-1">
@@ -196,6 +265,7 @@
 					<span>{atPlayhead}<span class="text-muted">{` at ${playheadTime}`}</span></span>
 					<span>{view.end}<span class="text-muted">{' at end'}</span></span>
 				</p>
+				{#if view.mirrored && view.side}
 				<p class="timeline-legend m-0 flex items-center gap-3 text-xs text-muted">
 					<span class="inline-flex items-center gap-1.5">
 						<span class="size-2.5 rounded-sm" style="background-color:var(--tl-ours)"></span>
@@ -206,28 +276,62 @@
 						{view.side === 'blue' ? 'Red' : 'Blue'}
 					</span>
 				</p>
+				{/if}
 			{:else}
 				<p class="timeline-summary m-0 min-h-5 text-sm text-muted">{view.summary}</p>
 			{/if}
 		</div>
-		{#if onmetric}
-			<div
-				class="timeline-metric segmented shrink-0"
-				role="radiogroup"
-				aria-label="Metric"
-				hidden={view.picker === 'hidden'}
-			>
-				{#each METRICS as m (m.value)}
-					<button
-						type="button"
-						role="radio"
-						class="btn h-7 px-3 font-normal {metric === m.value ? 'btn-secondary' : 'btn-ghost'}"
-						aria-checked={metric === m.value}
-						disabled={view.picker === 'disabled'}
-						onclick={() => onmetric(m.value)}>{m.label}</button
-					>
-				{/each}
-			</div>
+		{#if onmetric || metricHref}
+			{#if metricHref}
+				<nav
+					class="timeline-metric segmented max-w-full shrink-0 flex-wrap"
+					aria-label="Metric"
+					hidden={view.picker === 'hidden'}
+				>
+					{#each offered as m (m)}
+						{#if isDisabled(m)}
+							<a
+								class="btn h-7 px-3 font-normal {metric === m
+									? 'btn-secondary'
+									: 'btn-ghost'} aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+								aria-disabled="true"
+								aria-current={metric === m ? 'true' : undefined}>{PICKER_LABEL[m]}</a
+							>
+						{:else}
+							<a
+								class="btn h-7 px-3 font-normal {metric === m ? 'btn-secondary' : 'btn-ghost'}"
+								href={metricHref(m)}
+								aria-current={metric === m ? 'true' : undefined}
+								onclick={onmetric
+									? (e) => {
+											if (!plainClick(e)) return;
+											e.preventDefault();
+											onmetric(m);
+										}
+									: undefined}>{PICKER_LABEL[m]}</a
+							>
+						{/if}
+					{/each}
+				</nav>
+			{:else if onmetric}
+				<div
+					class="timeline-metric segmented max-w-full shrink-0 flex-wrap"
+					role="radiogroup"
+					aria-label="Metric"
+					hidden={view.picker === 'hidden'}
+				>
+					{#each offered as m (m)}
+						<button
+							type="button"
+							role="radio"
+							class="btn h-7 px-3 font-normal {metric === m ? 'btn-secondary' : 'btn-ghost'}"
+							aria-checked={metric === m}
+							disabled={isDisabled(m)}
+							onclick={() => onmetric(m)}>{PICKER_LABEL[m]}</button
+						>
+					{/each}
+				</div>
+			{/if}
 		{/if}
 	</div>
 
@@ -252,65 +356,103 @@
 			{#if view.kind === 'curve'}
 				<!-- `preserveAspectRatio: none` stretches the viewBox to whatever this
              ends up being, so no JS is involved in sizing it. -->
+				<!-- The slider has no key handler of its own: both apps bind the arrow
+             keys on the document, and a second handler would step twice. It is
+             the svg and not the track, as a slider's children are presentational
+             and the track holds the marker buttons. -->
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex: the role is a slider while `onseek` is given, and the rule cannot see a conditional role -->
 				<svg
-					class="timeline-graph absolute inset-x-0 top-0 block h-[calc(100%-1.5rem)] w-full"
+					class="timeline-graph absolute inset-x-0 top-0 block h-[calc(100%-1.5rem)] w-full focus-visible:-outline-offset-2"
 					viewBox="0 0 {GRAPH_WIDTH} {GRAPH_HEIGHT}"
 					preserveAspectRatio="none"
-					aria-hidden="true"
+					role={slider ? 'slider' : undefined}
+					tabindex={slider ? 0 : undefined}
+					aria-hidden={slider ? undefined : 'true'}
+					aria-label={slider && metric !== 'none' ? SLIDER_LABEL[metric] : undefined}
+					aria-valuemin={slider ? valueMin : undefined}
+					aria-valuemax={slider ? valueMax : undefined}
+					aria-valuenow={slider ? valueNow : undefined}
+					aria-valuetext={slider
+						? valueText(currentTimeS, samples, own, metric, side, window.start)
+						: undefined}
 				>
 					<defs>
-						<clipPath id="tl-clip-ahead"
-							><rect x="0" y="0" width={GRAPH_WIDTH} height="50" /></clipPath
-						>
-						<clipPath id="tl-clip-behind"
-							><rect x="0" y="50" width={GRAPH_WIDTH} height="50" /></clipPath
-						>
-						<!-- 50% of the colour at the far edge, 4% at the baseline. -->
-						<linearGradient
-							id="tl-fill-ahead"
-							gradientUnits="userSpaceOnUse"
-							x1="0"
-							y1="0"
-							x2="0"
-							y2="50"
-						>
-							<stop offset="0" style="stop-color:var(--tl-ours);stop-opacity:0.5" />
-							<stop offset="1" style="stop-color:var(--tl-ours);stop-opacity:0.04" />
-						</linearGradient>
-						<linearGradient
-							id="tl-fill-behind"
-							gradientUnits="userSpaceOnUse"
-							x1="0"
-							y1="100"
-							x2="0"
-							y2="50"
-						>
-							<stop offset="0" style="stop-color:var(--tl-theirs);stop-opacity:0.5" />
-							<stop offset="1" style="stop-color:var(--tl-theirs);stop-opacity:0.04" />
-						</linearGradient>
+						{#if view.mirrored}
+							<clipPath id="{uid}-clip-ahead"
+								><rect x="0" y="0" width={GRAPH_WIDTH} height="50" /></clipPath
+							>
+							<clipPath id="{uid}-clip-behind"
+								><rect x="0" y="50" width={GRAPH_WIDTH} height="50" /></clipPath
+							>
+							<!-- 50% of the colour at the far edge, 4% at the baseline. -->
+							<linearGradient
+								id="{uid}-fill-ahead"
+								gradientUnits="userSpaceOnUse"
+								x1="0"
+								y1="0"
+								x2="0"
+								y2="50"
+							>
+								<stop offset="0" style="stop-color:var(--tl-ours);stop-opacity:0.5" />
+								<stop offset="1" style="stop-color:var(--tl-ours);stop-opacity:0.04" />
+							</linearGradient>
+							<linearGradient
+								id="{uid}-fill-behind"
+								gradientUnits="userSpaceOnUse"
+								x1="0"
+								y1="100"
+								x2="0"
+								y2="50"
+							>
+								<stop offset="0" style="stop-color:var(--tl-theirs);stop-opacity:0.5" />
+								<stop offset="1" style="stop-color:var(--tl-theirs);stop-opacity:0.04" />
+							</linearGradient>
+						{:else}
+							<!-- The same fade, toward the bottom edge. -->
+							<linearGradient
+								id="{uid}-fill-own"
+								gradientUnits="userSpaceOnUse"
+								x1="0"
+								y1="10"
+								x2="0"
+								y2="100"
+							>
+								<stop offset="0" style="stop-color:var(--tl-own);stop-opacity:0.5" />
+								<stop offset="1" style="stop-color:var(--tl-own);stop-opacity:0.04" />
+							</linearGradient>
+						{/if}
 					</defs>
-					<path
-						class="tl-area tl-area-ahead"
-						d={view.area}
-						clip-path="url(#tl-clip-ahead)"
-						fill="url(#tl-fill-ahead)"
-						stroke="none"
-					/>
-					<path
-						class="tl-area tl-area-behind"
-						d={view.area}
-						clip-path="url(#tl-clip-behind)"
-						fill="url(#tl-fill-behind)"
-						stroke="none"
-					/>
-					<line
-						class="tl-baseline stroke-muted/60 stroke-1"
-						x1="0"
-						y1="50"
-						x2={GRAPH_WIDTH}
-						y2="50"
-						vector-effect="non-scaling-stroke"
-					/>
+					{#if view.mirrored}
+						<path
+							class="tl-area tl-area-ahead"
+							d={view.area}
+							clip-path="url(#{uid}-clip-ahead)"
+							fill="url(#{uid}-fill-ahead)"
+							stroke="none"
+						/>
+						<path
+							class="tl-area tl-area-behind"
+							d={view.area}
+							clip-path="url(#{uid}-clip-behind)"
+							fill="url(#{uid}-fill-behind)"
+							stroke="none"
+						/>
+						<line
+							class="tl-baseline stroke-muted/60 stroke-1"
+							x1="0"
+							y1="50"
+							x2={GRAPH_WIDTH}
+							y2="50"
+							vector-effect="non-scaling-stroke"
+						/>
+					{:else}
+						<path
+							class="tl-area tl-area-own"
+							d={view.area}
+							fill="url(#{uid}-fill-own)"
+							stroke="none"
+						/>
+					{/if}
 					<path
 						class="tl-line fill-none stroke-text-2 stroke-2 [stroke-linejoin:round]"
 						d={view.line}

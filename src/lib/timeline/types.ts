@@ -27,6 +27,17 @@ export type AdvantageSample = {
 	cs: number | null;
 };
 
+/**
+ * One reading of the player's own stats. These are the player's own numbers,
+ * not a difference between sides, so they need no side to be read.
+ */
+export type OwnSample = {
+	videoTimeS: number;
+	gold: number | null;
+	cs: number | null;
+	level: number | null;
+};
+
 /** The slice of the file the player treats as the game, in video seconds. */
 export type ViewingWindow = {
 	start: number;

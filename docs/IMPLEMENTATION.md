@@ -99,3 +99,16 @@ After: U-01. Checked by: the gate.
 - [x] `svelte-check` in the `check` script runs with `--fail-on-warnings`.
 - [x] `port/` is deleted, and `CLAUDE.md` no longer names it.
 - [x] `dist/` is rebuilt and committed.
+
+# U1 — What the web app needs
+
+## U-03 Your own stats, a link picker and a slider
+
+Read: kage-api `web/src/lib/graph.ts` and `AdvantageGraph.svelte` at 5d0b177. After: U-02. Checked by: the gate.
+
+- [x] `OwnSample` and the `my-gold`, `my-cs` and `my-level` metrics: one line on a 0-to-max scale that needs no side.
+- [x] `availableMetrics`, `defaultMetric` and `valueText`.
+- [x] `Timeline` takes `own`, and `metricHref` for a picker of links that works without script.
+- [x] With `onseek`, the track is a `role="slider"` with a value text.
+- [x] SVG ids are unique per instance.
+- [x] With `own` and `metricHref` left out, everything U-02 pinned behaves as before.
