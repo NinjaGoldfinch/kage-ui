@@ -253,4 +253,32 @@ describe('SVG ids', () => {
 		expect(a.some((id) => id.endsWith('-clip-ahead'))).toBe(true);
 		expect(b.some((id) => id.endsWith('-fill-own'))).toBe(true);
 	});
+
+	// Two curves of the same kind draw the same id names, so only the instance
+	// prefix keeps them apart.
+	it.each([
+		['gold', 'gold'],
+		['my-gold', 'my-gold']
+	] as const)('are shared by no two %s timelines either', (m1, m2) => {
+		const { body } = render(TwoTimelines, {
+			props: { window: viewingWindow(0, 600, 600), samples, own, metrics: [m1, m2] }
+		});
+		const [first, second] = body.split('<div class="vod-timeline').slice(1);
+		const ids = (html: string) => [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]!);
+		const a = ids(first!);
+		expect(a.length).toBeGreaterThan(0);
+		expect(a.filter((id) => ids(second!).includes(id))).toEqual([]);
+	});
+});
+
+describe('the own curve heading', () => {
+	it('shows the own value at the playhead and at the end', () => {
+		const { body } = render(Timeline, {
+			props: props({ own, metric: 'my-gold', side: null, currentTimeS: 300 })
+		});
+		const figures = body.match(/timeline-figures[\s\S]*?<\/p>/)![0];
+		expect(figures).toContain('Your gold');
+		expect(figures).toContain('500<span class="text-muted">');
+		expect(figures).toContain('9,000<span class="text-muted">');
+	});
 });
