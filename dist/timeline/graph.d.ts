@@ -37,6 +37,38 @@ export declare const MAX_RULER_LABELS = 16;
  * four-hour recording gets crowded ticks rather than none.
  */
 export declare function rulerStep(span: number, steps?: readonly number[], maxLabels?: number): number;
+/**
+ * The least gap, in pixels, between two ruler labels. A label such as `1:00:00`
+ * in `text-xs` is under 50 px wide; 80 leaves room for an end label pinned
+ * flush right beside its neighbour.
+ */
+export declare const RULER_LABEL_MIN_PX = 80;
+/**
+ * The step between labelled ticks for a track `trackWidthPx` wide: the first
+ * step that fits the width, capped at `MAX_RULER_LABELS`. A span too long for
+ * even the coarsest step keeps the coarsest, as `rulerStep` does.
+ */
+export declare function rulerLabelStep(span: number, trackWidthPx: number): number;
+/** A ruler label: its time and how it sits on its tick. */
+export type RulerLabel = {
+    t: number;
+    align: 'start' | 'centre' | 'end';
+};
+/**
+ * The ruler's labels for a window of `span` seconds on a track `trackWidthPx`
+ * wide. Pure.
+ *
+ * Ticks fall every `rulerLabelStep` seconds from 0. Time 0 is pinned flush
+ * left (`start`); a later tick within half of `RULER_LABEL_MIN_PX` of the right
+ * end is pinned flush right (`end`); the rest are centred. When an `end` label
+ * and the one before it are closer than `RULER_LABEL_MIN_PX`, the earlier one
+ * is dropped, or the `end` one if the earlier one is the `start` label, so the
+ * ruler always begins at 0. Where no step spaces the labels far enough (a very
+ * long span), the coarsest step is kept.
+ *
+ * A span or width that is not a positive finite number gives `[]`.
+ */
+export declare function rulerLabels(span: number, trackWidthPx: number): RulerLabel[];
 /** What the metric picker offers. `none` hides the curve without hiding it. */
 export type MetricKey = 'none' | TeamMetric | OwnMetric;
 /** A difference, ours minus theirs: its sign needs a side. */

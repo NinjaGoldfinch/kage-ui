@@ -19,11 +19,13 @@ export {
 export {
 	RULER_STEPS,
 	MAX_RULER_LABELS,
+	RULER_LABEL_MIN_PX,
 	GRAPH_WIDTH,
 	GRAPH_HEIGHT,
 	METRIC_META,
 	downsample,
 	rulerStep,
+	rulerLabels,
 	sideFromTeam,
 	metricAt,
 	graphView,
@@ -33,7 +35,7 @@ export {
 	isOwnMetric,
 	isTeamMetric
 } from './timeline/graph.js';
-export type { MetricKey, GraphView } from './timeline/graph.js';
+export type { MetricKey, GraphView, RulerLabel } from './timeline/graph.js';
 export {
 	MARKER_STYLE,
 	HIDDEN_KINDS,
