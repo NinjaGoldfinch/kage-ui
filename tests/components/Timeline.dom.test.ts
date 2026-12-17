@@ -2,7 +2,8 @@ import { createRawSnippet, flushSync, mount, unmount, type ComponentProps } from
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Timeline from '../../src/lib/components/Timeline.svelte';
 import { ASSUMED_TRACK_WIDTH_PX } from '../../src/lib/timeline/clusters.js';
-import type { MetricKey } from '../../src/lib/timeline/graph.js';
+import { formatTime } from '../../src/lib/timeline/format.js';
+import { rulerLabels, type MetricKey } from '../../src/lib/timeline/graph.js';
 import type { AdvantageSample, OwnSample, Side, TimelineMarker } from '../../src/lib/timeline/types.js';
 import { viewingWindow } from '../../src/lib/timeline/window.js';
 import { resizeTo } from '../support/resize.js';
@@ -183,6 +184,35 @@ describe('the ruler', () => {
 		const labels = render().querySelectorAll('.ruler-label');
 		expect(labels.length).toBeGreaterThan(1);
 		expect(labels[0]!.textContent?.trim()).toBe('0:00');
+	});
+
+	it('respaces its labels and minor ticks once the track is measured', () => {
+		const live = { start: 0, end: 2067, span: 2067 };
+		const el = render({ window: live });
+		const read = () =>
+			[...el.querySelectorAll<HTMLElement>('.ruler-label')].map((l) => ({
+				text: l.textContent?.trim(),
+				cls: l.getAttribute('class') ?? ''
+			}));
+		const gap = () => el.querySelector('.timeline-ruler')!.getAttribute('style')!;
+		const text = (w: number) => rulerLabels(live.span, w).map((l) => formatTime(l.t));
+		expect(read().map((l) => l.text)).toEqual(text(ASSUMED_TRACK_WIDTH_PX));
+		expect(gap()).toContain(`transparent ${((300 / 4 / 2067) * 100).toFixed(4)}%`);
+
+		resizeTo(track(el), 278);
+		flushSync();
+		const labels = read();
+		expect(labels.map((l) => l.text)).toEqual(text(278));
+		expect(labels.map((l) => l.text)).toEqual(['0:00', '15:00', '30:00']);
+		const has = (cls: string, c: string) => cls.split(' ').includes(c);
+		expect(labels.map((l) => has(l.cls, 'translate-x-0'))).toEqual([true, false, false]);
+		expect(labels.map((l) => has(l.cls, '-translate-x-1/2'))).toEqual([false, true, false]);
+		expect(labels.map((l) => has(l.cls, '-translate-x-full'))).toEqual([false, false, true]);
+		for (const l of labels) {
+			expect(l.cls).not.toContain('first:');
+			expect(l.cls).not.toContain('last:');
+		}
+		expect(gap()).toContain(`transparent ${((900 / 4 / 2067) * 100).toFixed(4)}%`);
 	});
 
 	it('renders nothing to measure against for an empty window', () => {

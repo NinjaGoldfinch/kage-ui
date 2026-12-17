@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest';
 import Timeline from '../../src/lib/components/Timeline.svelte';
 import TwoTimelines from '../support/TwoTimelines.svelte';
 import type { AdvantageSample, OwnSample, Side, TimelineMarker } from '../../src/lib/timeline/types.js';
-import { viewingWindow } from '../../src/lib/timeline/window.js';
+import { ASSUMED_TRACK_WIDTH_PX } from '../../src/lib/timeline/clusters.js';
+import { formatTime } from '../../src/lib/timeline/format.js';
+import { rulerLabels, rulerLabelStep } from '../../src/lib/timeline/graph.js';
+import { viewingWindow, windowFraction } from '../../src/lib/timeline/window.js';
 
 const samples: AdvantageSample[] = [
 	{ videoTimeS: 0, gold: -1000, kills: 0, cs: 0 },
@@ -280,5 +283,90 @@ describe('the own curve heading', () => {
 		expect(figures).toContain('Your gold');
 		expect(figures).toContain('500<span class="text-muted">');
 		expect(figures).toContain('9,000<span class="text-muted">');
+	});
+});
+
+describe('the head at phone width', () => {
+	const classOf = (body: string, marker: string) =>
+		(body.match(new RegExp(`<[^>]*class="[^"]*${marker}[^"]*"`)) ?? [''])[0];
+
+	it('wraps, with a growing figures column and a picker that stays inside the card', () => {
+		for (const extra of [{ onmetric: () => {} }, { metricHref: (m: string) => `?m=${m}` }]) {
+			const { body } = render(Timeline, { props: props(extra) });
+			expect(classOf(body, 'timeline-head')).toContain('flex-wrap');
+			const figures = classOf(body, 'min-w-0');
+			expect(figures).toContain('flex-1');
+			expect(figures).toContain('basis-64');
+			expect(classOf(body, 'timeline-metric')).toContain('max-w-full');
+			// The figures column comes first, then the picker.
+			expect(body.indexOf('timeline-figures')).toBeGreaterThan(-1);
+			expect(body.indexOf('timeline-figures')).toBeLessThan(body.indexOf('timeline-metric'));
+		}
+	});
+
+	it('keeps the summary before the picker when there is no curve', () => {
+		const { body } = render(Timeline, {
+			props: props({ metric: 'none', onmetric: () => {} })
+		});
+		expect(body.indexOf('timeline-summary')).toBeGreaterThan(-1);
+		expect(body.indexOf('timeline-summary')).toBeLessThan(body.indexOf('timeline-metric'));
+	});
+});
+
+describe('the ruler by width', () => {
+	const live = { start: 0, end: 2067, span: 2067 };
+
+	it('renders exactly the labels for the assumed width, each with its own alignment', () => {
+		const { body } = render(Timeline, { props: props({ window: live }) });
+		const spans = [...body.matchAll(/<span class="ruler-label([^"]*)"[^>]*>\s*([^<]*?)\s*<\/span>/g)];
+		const want = rulerLabels(live.span, ASSUMED_TRACK_WIDTH_PX);
+		const klass = { start: 'translate-x-0', centre: '-translate-x-1/2', end: '-translate-x-full' };
+		expect(spans).toHaveLength(want.length);
+		spans.forEach((m, i) => {
+			expect(m[2]).toBe(formatTime(want[i]!.t));
+			expect(m[1]!.split(' ')).toContain(klass[want[i]!.align]);
+			expect(m[1]).not.toContain('first:');
+			expect(m[1]).not.toContain('last:');
+		});
+	});
+
+	it('draws the minor ticks for the step the labels use', () => {
+		const { body } = render(Timeline, { props: props({ window: live }) });
+		expect(rulerLabelStep(2067, ASSUMED_TRACK_WIDTH_PX)).toBe(300);
+		expect(body).toContain(`transparent ${((300 / 4 / 2067) * 100).toFixed(4)}%`);
+	});
+});
+
+describe('glyphs near the ends', () => {
+	const win = viewingWindow(0, 600, 600);
+	const left = (body: string, i: number) =>
+		[...body.matchAll(/class="marker-glyph[^"]*"[^>]*style="left:([^;]*);/g)][i]![1]!;
+
+	for (const [name, extra] of [
+		['buttons', { onseek: () => {} }],
+		['marks', {}]
+	] as const) {
+		it(`are inset at both ends as ${name}`, () => {
+			const { body } = render(Timeline, {
+				props: props({
+					markers: [
+						{ kind: 'kill', videoTimeS: win.start },
+						{ kind: 'death', videoTimeS: win.end }
+					],
+					...extra
+				})
+			});
+			expect(count(body, 'marker-glyph')).toBeGreaterThanOrEqual(2);
+			expect(left(body, 0)).toMatch(/^clamp\(calc\(var\(--spacing\) \* 3\.5\), 0\.000%, calc\(100% - /);
+			expect(left(body, 1)).toMatch(/^clamp\(.*, 100\.000%, /);
+		});
+	}
+
+	it('leaves a glyph in the middle at exactly its own percent', () => {
+		const { body } = render(Timeline, {
+			props: props({ markers: [{ kind: 'kill', videoTimeS: 300 }], onseek: () => {} })
+		});
+		const mid = left(body, 0).match(/^clamp\([^,]*\), ([\d.]+)%,/)![1]!;
+		expect(Number(mid)).toBeCloseTo(windowFraction(300, win) * 100, 3);
 	});
 });

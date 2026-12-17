@@ -112,3 +112,13 @@ Read: kage-api `web/src/lib/graph.ts` and `AdvantageGraph.svelte` at 5d0b177. Af
 - [x] With `onseek`, the track is a `role="slider"` with a value text.
 - [x] SVG ids are unique per instance.
 - [x] With `own` and `metricHref` left out, everything U-02 pinned behaves as before.
+
+# U2 — Fixes from use
+
+## U-04 The timeline at phone width
+
+After: U-03. Checked by: the gate, and a render at 360 px in the review.
+
+- [x] The head wraps: below the width both need, the metric picker moves under the figures and the legend, and neither is squeezed.
+- [x] Ruler labels are spaced by the measured track width, at least `RULER_LABEL_MIN_PX` apart, and only a label near an end is pinned to it.
+- [x] A marker glyph near either end of the track is drawn whole.

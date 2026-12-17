@@ -8,7 +8,9 @@ import {
 	isTeamMetric,
 	MAX_RULER_LABELS,
 	metricAt,
+	RULER_LABEL_MIN_PX,
 	RULER_STEPS,
+	rulerLabels,
 	rulerStep,
 	sideFromTeam,
 	valueText
@@ -493,5 +495,92 @@ describe('valueText', () => {
 	it('measures the time from the origin, as the playhead label does', () => {
 		expect(text(210, 'my-gold', 'blue', 90)).toBe('2:00, 12,345 gold');
 		expect(text(30, 'none', 'blue', 90)).toBe('0:00');
+	});
+});
+
+describe('rulerLabels', () => {
+	const px = (a: number, b: number, span: number, width: number) => ((b - a) / span) * width;
+
+	it('keeps labels apart, starts at zero and stays inside the span', () => {
+		for (const minutes of [10, 20, 34.45, 60]) {
+			for (const width of [278, 640, 1000]) {
+				const span = minutes * 60;
+				const labels = rulerLabels(span, width);
+				expect(labels[0]).toEqual({ t: 0, align: 'start' });
+				for (const l of labels) {
+					expect(l.t).toBeGreaterThanOrEqual(0);
+					expect(l.t).toBeLessThanOrEqual(span);
+				}
+				// Where no step fits (the coarsest, 900 s, is still crowded) the
+				// coarsest is kept, so the spacing property holds only where one does.
+				if (span / 900 <= Math.floor(width / RULER_LABEL_MIN_PX)) {
+					for (let i = 1; i < labels.length; i++) {
+						expect(
+							px(labels[i - 1]!.t, labels[i]!.t, span, width)
+						).toBeGreaterThanOrEqual(RULER_LABEL_MIN_PX);
+					}
+				}
+			}
+		}
+	});
+
+	it('falls back to the coarsest step and drops the tick before the end', () => {
+		// 3600 s at 278 px: cap 3, no step fits, so 900 s. 2700 is 69.5 px from
+		// the end tick and is dropped.
+		expect(rulerLabels(3600, 278)).toEqual([
+			{ t: 0, align: 'start' },
+			{ t: 900, align: 'centre' },
+			{ t: 1800, align: 'centre' },
+			{ t: 3600, align: 'end' }
+		]);
+	});
+
+	it('lays out the live game at phone width', () => {
+		expect(rulerLabels(2067, 278)).toEqual([
+			{ t: 0, align: 'start' },
+			{ t: 900, align: 'centre' },
+			{ t: 1800, align: 'end' }
+		]);
+	});
+
+	it('pins a tick that lands on the end', () => {
+		const labels = rulerLabels(1800, 640);
+		expect(labels[labels.length - 1]).toEqual({ t: 1800, align: 'end' });
+		expect(labels.map((l) => l.t)).toContain(1500);
+	});
+
+	it('pins a tick within half the minimum gap of the end, and not one outside', () => {
+		// 1800 s is 39.7 px from the end of 2100 s at 278 px, and 40.8 px from 2110 s.
+		expect(rulerLabels(2100, 278).at(-1)).toEqual({ t: 1800, align: 'end' });
+		expect(rulerLabels(2110, 278).at(-1)).toEqual({ t: 1800, align: 'centre' });
+	});
+
+	it('drops the tick before an end tick that is too close', () => {
+		// 14400 s at 278 px: 13500 is 17 px from 14400.
+		const labels = rulerLabels(14400, 278);
+		expect(labels.at(-1)).toEqual({ t: 14400, align: 'end' });
+		expect(labels.map((l) => l.t)).not.toContain(13500);
+		expect(labels.map((l) => l.t)).toContain(12600);
+	});
+
+	it('keeps the start label when it is the only one before a close end label', () => {
+		// 30 s at 100 px: cap 1, step 30; 0 and 30 are 100 px apart, so make it
+		// closer: 30 s at 60 px puts them 60 px apart.
+		expect(rulerLabels(30, 60)).toEqual([{ t: 0, align: 'start' }]);
+	});
+
+	it('gives [] for a span or a width that is not a positive finite number', () => {
+		// Chosen over a fallback width: the component never passes 0, as it falls
+		// back to ASSUMED_TRACK_WIDTH_PX itself.
+		for (const span of [0, -10, NaN, Infinity]) expect(rulerLabels(span, 278)).toEqual([]);
+		for (const width of [0, -1, NaN, Infinity]) expect(rulerLabels(600, width)).toEqual([]);
+	});
+
+	it('keeps the coarsest step for a four-hour span', () => {
+		const labels = rulerLabels(14400, 278);
+		expect(labels.length).toBeLessThanOrEqual(Math.ceil(14400 / 900) + 1);
+		for (let i = 1; i < labels.length - 1; i++) {
+			expect(labels[i]!.t - labels[i - 1]!.t).toBe(900);
+		}
 	});
 });

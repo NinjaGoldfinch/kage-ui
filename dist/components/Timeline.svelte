@@ -25,7 +25,8 @@
 
   **The server's markup is the first client render.** Markers are clustered in
   pixels and the track's width is only known once it is measured, so until it
-  is they are laid out at `ASSUMED_TRACK_WIDTH_PX`. Nothing here reads a
+  is they are laid out at `ASSUMED_TRACK_WIDTH_PX`, and the ruler's labels are
+  spaced for that width too. Nothing here reads a
   browser global while rendering.
 
   `layer` is drawn inside the track, after the markers, for anything the app
@@ -49,13 +50,13 @@
 		GRAPH_WIDTH,
 		graphView,
 		isOwnMetric,
-		MAX_RULER_LABELS,
 		METRIC_META,
 		type MetricKey,
+		type RulerLabel,
 		metricAt,
 		ownAt,
-		RULER_STEPS,
-		rulerStep,
+		rulerLabels,
+		rulerLabelStep,
 		valueText
 	} from '../timeline/graph.js';
 	import { markerLabel, markerStyle, markerTint } from '../timeline/markers.js';
@@ -115,6 +116,17 @@
 	}: Props = $props();
 
 	const uid = $props.id();
+
+	// Written out in full so Tailwind finds each class.
+	const ALIGN_CLASS = {
+		start: 'translate-x-0',
+		centre: '-translate-x-1/2',
+		end: '-translate-x-full'
+	} as const;
+
+	// A glyph's centre stays this far from either edge: half of `size-5` plus the
+	// `-right-1` badge overhang, 0.875rem, so it is whole inside `overflow-hidden`.
+	const GLYPH_INSET = 'calc(var(--spacing) * 3.5)';
 
 	const PICKER_LABEL: Record<MetricKey, string> = {
 		gold: 'Gold',
@@ -183,21 +195,19 @@
 	// element resizes. `bind:clientWidth` is the measurement with the observer
 	// built in. It is 0 until measured, and on the server always, so the layout
 	// falls back to an assumed width rather than to no markers at all.
+	const trackWidth = $derived(bodyWidth || ASSUMED_TRACK_WIDTH_PX);
 	const clusters = $derived(
 		clusterMarkers(
 			markers,
-			(m) => windowFraction(m.videoTimeS, window) * (bodyWidth || ASSUMED_TRACK_WIDTH_PX),
+			(m) => windowFraction(m.videoTimeS, window) * trackWidth,
 			CLUSTER_PX
 		)
 	);
 
 	const ruler = $derived.by(() => {
 		const span = window.span;
-		if (span <= 0) return { step: 0, labels: [] as number[] };
-		const step = rulerStep(span, RULER_STEPS, MAX_RULER_LABELS);
-		const labels: number[] = [];
-		for (let t = 0; t <= span; t += step) labels.push(t);
-		return { step, labels };
+		if (span <= 0) return { step: 0, labels: [] as RulerLabel[] };
+		return { step: rulerLabelStep(span, trackWidth), labels: rulerLabels(span, trackWidth) };
 	});
 
 	// The minor ticks: a repeating gradient whose period is a percentage, so they
@@ -257,8 +267,8 @@
 	class="vod-timeline card relative mt-4 p-4"
 	style="--tl-ours:{ours}; --tl-theirs:{theirs}; --tl-own:{ownTint}"
 >
-	<div class="timeline-head mb-3 flex items-start justify-between gap-4">
-		<div class="flex min-h-10 min-w-0 flex-col gap-1">
+	<div class="timeline-head mb-3 flex flex-wrap items-start justify-between gap-4">
+		<div class="flex min-h-10 min-w-0 flex-1 basis-64 flex-col gap-1">
 			{#if view.kind === 'curve'}
 				<p class="timeline-figures m-0 flex flex-wrap items-baseline gap-x-3 text-sm tabular-nums">
 					<span class="font-medium">{view.label}</span>
@@ -476,9 +486,7 @@
 							class="marker-glyph btn pointer-events-auto absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded p-0 hover:z-[3]"
 							data-space-plays="true"
 							data-cluster={index}
-							style="left:{percent.toFixed(
-								3
-							)}%; --marker-tint:{tint}; color:var(--marker-tint); background-color:color-mix(in oklab, var(--marker-tint) 25%, var(--color-surface))"
+							style="left:clamp({GLYPH_INSET}, {percent.toFixed(3)}%, calc(100% - {GLYPH_INSET})); --marker-tint:{tint}; color:var(--marker-tint); background-color:color-mix(in oklab, var(--marker-tint) 25%, var(--color-surface))"
 							aria-label={label}
 							onclick={() => onseek(cluster[0]!.videoTimeS)}
 							onmouseenter={() => showTooltip(index, percent)}
@@ -498,9 +506,7 @@
 							role="img"
 							class="marker-glyph btn absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded p-0"
 							data-cluster={index}
-							style="left:{percent.toFixed(
-								3
-							)}%; --marker-tint:{tint}; color:var(--marker-tint); background-color:color-mix(in oklab, var(--marker-tint) 25%, var(--color-surface))"
+							style="left:clamp({GLYPH_INSET}, {percent.toFixed(3)}%, calc(100% - {GLYPH_INSET})); --marker-tint:{tint}; color:var(--marker-tint); background-color:color-mix(in oklab, var(--marker-tint) 25%, var(--color-surface))"
 							aria-label={label}
 						>
 							<ReviewIcon name={style.icon} size={12} />
@@ -521,15 +527,16 @@
 				class="timeline-ruler absolute inset-x-0 bottom-0 h-6 border-t border-border/40 bg-top-left bg-no-repeat text-xs text-muted"
 				style="background-image:repeating-linear-gradient(to right, color-mix(in oklab, var(--color-border) 70%, transparent) 0, color-mix(in oklab, var(--color-border) 70%, transparent) 1px, transparent 1px, transparent {minorGap}); background-size:100% 0.35rem"
 			>
-				{#each ruler.labels as t (t)}
-					<!-- The end labels would otherwise hang half their width past the
-               track and be cut off by its `overflow: hidden`, so they are
-               pinned inside instead of centred on their tick. -->
+				{#each ruler.labels as label (label.t)}
+					<!-- Spaced by the measured track width. The start label is flush left
+					and only a label near the right end is flush right, so neither is
+					cut off by `overflow: hidden`; every other label is centred on its
+					tick. -->
 					<span
-						class="ruler-label absolute top-1.5 -translate-x-1/2 whitespace-nowrap tabular-nums first:translate-x-0 last:-translate-x-full"
-						style="left:{((t / (window.span || 1)) * 100).toFixed(3)}%"
+						class="ruler-label absolute top-1.5 whitespace-nowrap tabular-nums {ALIGN_CLASS[label.align]}"
+						style="left:{((label.t / (window.span || 1)) * 100).toFixed(3)}%"
 					>
-						{formatTime(t)}
+						{formatTime(label.t)}
 					</span>
 				{/each}
 			</div>
