@@ -1,6 +1,12 @@
 <!--
-  The rich timeline: the advantage curve, the marker glyphs, the ruler and the
+  The rich timeline: the marker glyphs, the advantage curve, the ruler and the
   playhead, in a card.
+
+  The glyphs have a lane of their own along the top of the track, so they hide
+  none of the curve. The lane is there whatever the data, so the height does not
+  change with it. A cluster's count is beside its icon, and glyphs that would
+  overlap become one (`timeline/lane.ts`). The playhead's time is in the ruler
+  strip, clear of the lane.
 
   The graph is ours minus theirs, so the area above the baseline is our team's,
   always `team-blue` (`--tl-ours`), and the area below is the enemy's, always
@@ -42,6 +48,10 @@
   which open and close the markers' own tooltip over a pin. The app draws what
   it says in `layerTip`, given the key it passed to `showTip`. The track clips
   what is drawn in it, so a layer cannot draw a tooltip of its own.
+
+  The layer covers the whole track, whose top 24 px are the marker lane: a pin
+  there would cover the markers and take their presses. Pin to the graph's top
+  edge (`top-6`) or just above the ruler (`bottom-7`).
 -->
 
 <script lang="ts">
@@ -70,6 +80,7 @@
 		rulerLabelStep,
 		valueText
 	} from '../timeline/graph.js';
+	import { GLYPH_EDGE, glyphUnits, separateClusters } from '../timeline/lane.js';
 	import { markerLabel, markerStyle, markerTint } from '../timeline/markers.js';
 	import { TINT } from '../timeline/tints.js';
 	import type {
@@ -108,7 +119,9 @@
 		onscrubstart?: ((track: HTMLElement, e: PointerEvent) => void) | undefined;
 		/**
 		 * Drawn inside the track after the markers, given the window's own fraction
-		 * and the tooltip: `showTip` on `mouseenter`, `hideTip` on `mouseleave`.
+		 * and the tooltip: `showTip` on `mouseenter`, `hideTip` on `mouseleave`. The
+		 * track's top 24 px are the marker lane, so pin below it (`top-6`) or above
+		 * the ruler (`bottom-7`).
 		 */
 		layer?:
 			| Snippet<
@@ -150,10 +163,6 @@
 		centre: '-translate-x-1/2',
 		end: '-translate-x-full pr-2'
 	} as const;
-
-	// A glyph's centre stays this far from either edge: half of `size-5` plus the
-	// `-right-1` badge overhang, 0.875rem, so it is whole inside `overflow-hidden`.
-	const GLYPH_INSET = 'calc(var(--spacing) * 3.5)';
 
 	const PICKER_LABEL: Record<MetricKey, string> = {
 		gold: 'Gold',
@@ -229,12 +238,13 @@
 	// built in. It is 0 until measured, and on the server always, so the layout
 	// falls back to an assumed width rather than to no markers at all.
 	const trackWidth = $derived(bodyWidth || ASSUMED_TRACK_WIDTH_PX);
+	const xOf = (videoTimeS: number) => windowFraction(videoTimeS, window) * trackWidth;
 	const clusters = $derived(
 		hasLength
-			? clusterMarkers(
-					markers,
-					(m) => windowFraction(m.videoTimeS, window) * trackWidth,
-					CLUSTER_PX
+			? separateClusters(
+					clusterMarkers(markers, (m) => xOf(m.videoTimeS), CLUSTER_PX),
+					xOf,
+					trackWidth
 				)
 			: []
 	);
@@ -291,9 +301,9 @@
 		if (width === 0 || !tooltip) return;
 		const half = tooltip.offsetWidth / 2;
 		tooltipLeft = Math.max(half, Math.min((percent / 100) * width, width - half));
-		// Only a tooltip that actually overflows takes the pointer. It overlaps
-		// the top of the track, so making it hoverable unconditionally would put
-		// a dead strip over the glyphs underneath it.
+		// Only a tooltip that actually overflows takes the pointer. It reaches the
+		// top of the track, so making it hoverable unconditionally would put a
+		// dead strip over the edge of the glyphs underneath it.
 		scrollable = tooltip.scrollHeight > tooltip.clientHeight;
 		if (scrollable) tooltip.scrollTop = 0;
 	}
@@ -398,7 +408,7 @@
 	<div class="relative">
 		<!-- svelte-ignore a11y_no_static_element_interactions: the track is a pointer-only scrub surface; keyboard seeking is the app's own player controls -->
 		<div
-			class="timeline-body relative h-22 overflow-hidden rounded-md bg-bg {scrubs
+			class="timeline-body relative h-28 overflow-hidden rounded-md bg-bg {scrubs
 				? 'cursor-pointer touch-none'
 				: ''}"
 			bind:this={body}
@@ -422,7 +432,7 @@
              and the track holds the marker buttons. -->
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex: the role is a slider while `onseek` is given, and the rule cannot see a conditional role -->
 				<svg
-					class="timeline-graph absolute inset-x-0 top-0 block h-[calc(100%-1.75rem)] w-full focus-visible:-outline-offset-2"
+					class="timeline-graph absolute inset-x-0 top-6 block h-[calc(100%-3.25rem)] w-full focus-visible:-outline-offset-2"
 					viewBox="0 0 {GRAPH_WIDTH} {GRAPH_HEIGHT}"
 					preserveAspectRatio="none"
 					role={slider ? 'slider' : undefined}
@@ -521,11 +531,16 @@
 				</svg>
 			{/if}
 
-			<div class="timeline-glyphs pointer-events-none absolute inset-x-0 top-0 bottom-7">
+			<!-- The marker lane, drawn with or without markers. -->
+			<div
+				class="timeline-glyphs pointer-events-none absolute inset-x-0 top-0 h-6 border-b border-border/40"
+			>
 				{#each clusters as cluster, index (index)}
 					{@const lead = leadMarker(cluster)}
 					{@const style = markerStyle(lead)}
 					{@const percent = windowFraction(clusterCentre(cluster), window) * 100}
+					{@const width = glyphUnits(cluster.length)}
+					{@const inset = `calc(var(--spacing) * ${width / 2 + GLYPH_EDGE})`}
 					{@const tint = TINT[markerTint(style, side)]}
 					{@const label = cluster
 						.map((m) => `${markerLabel(m)} at ${formatTime(m.videoTimeS)}`)
@@ -533,10 +548,10 @@
 					{#if onseek}
 						<button
 							type="button"
-							class="marker-glyph btn pointer-events-auto absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded p-0 hover:z-[3]"
+							class="marker-glyph btn pointer-events-auto absolute top-0.5 h-5 -translate-x-1/2 gap-0.5 rounded p-0 hover:z-[3] focus-visible:-outline-offset-2"
 							data-space-plays="true"
 							data-cluster={index}
-							style="left:clamp({GLYPH_INSET}, {percent.toFixed(3)}%, calc(100% - {GLYPH_INSET})); --marker-tint:{tint}; color:var(--marker-tint); background-color:color-mix(in oklab, var(--marker-tint) 25%, var(--color-surface))"
+							style="left:clamp({inset}, {percent.toFixed(3)}%, calc(100% - {inset})); width:calc(var(--spacing) * {width}); --marker-tint:{tint}; color:var(--marker-tint); background-color:color-mix(in oklab, var(--marker-tint) 25%, var(--color-surface))"
 							aria-label={label}
 							onclick={(e) => seekFrom(e, cluster[0]!.videoTimeS)}
 							onmouseenter={() => showTooltip({ cluster: index }, percent)}
@@ -544,8 +559,7 @@
 						>
 							<ReviewIcon name={style.icon} size={12} />
 							{#if cluster.length > 1}
-								<span
-									class="glyph-badge absolute -right-1 -bottom-1 min-w-4 rounded-sm border border-border-strong bg-bg px-0.5 text-center font-mono text-xs leading-none font-medium text-text"
+								<span class="glyph-badge font-mono text-xs leading-none font-medium text-text"
 									>{cluster.length}</span
 								>
 							{/if}
@@ -554,15 +568,14 @@
 						<!-- No handlers, so no hover tooltip: the label is the accessible name. -->
 						<span
 							role="img"
-							class="marker-glyph btn absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded p-0"
+							class="marker-glyph btn absolute top-0.5 h-5 -translate-x-1/2 gap-0.5 rounded p-0"
 							data-cluster={index}
-							style="left:clamp({GLYPH_INSET}, {percent.toFixed(3)}%, calc(100% - {GLYPH_INSET})); --marker-tint:{tint}; color:var(--marker-tint); background-color:color-mix(in oklab, var(--marker-tint) 25%, var(--color-surface))"
+							style="left:clamp({inset}, {percent.toFixed(3)}%, calc(100% - {inset})); width:calc(var(--spacing) * {width}); --marker-tint:{tint}; color:var(--marker-tint); background-color:color-mix(in oklab, var(--marker-tint) 25%, var(--color-surface))"
 							aria-label={label}
 						>
 							<ReviewIcon name={style.icon} size={12} />
 							{#if cluster.length > 1}
-								<span
-									class="glyph-badge absolute -right-1 -bottom-1 min-w-4 rounded-sm border border-border-strong bg-bg px-0.5 text-center font-mono text-xs leading-none font-medium text-text"
+								<span class="glyph-badge font-mono text-xs leading-none font-medium text-text"
 									>{cluster.length}</span
 								>
 							{/if}
@@ -601,7 +614,7 @@
 				<!-- Shifted by its own share of its width, so it never leaves the
              track: flush left at the start, flush right at the end. -->
 				<span
-					class="timeline-playhead-time absolute top-1 left-0 rounded border border-border bg-bg/95 px-1 text-xs whitespace-nowrap tabular-nums"
+					class="timeline-playhead-time absolute bottom-1 left-0 rounded border border-border bg-bg/95 px-1 text-xs whitespace-nowrap tabular-nums"
 					style="transform:translateX(-{playheadPct.toFixed(3)}%)">{playheadTime}</span
 				>
 			</div>
@@ -613,12 +626,13 @@
       enough to run off the top of the window, and past the cap it scrolls,
       since every marker in a cluster is one the user asked about by hovering
       it. Transparent to the pointer unless it overflows (`data-scrollable`),
-      because it overlaps the top of the track and would make the glyphs
-      beneath it unhoverable.
+      because it reaches the top of the track and would make the edge of the
+      glyphs beneath it unhoverable. It comes down to the glyphs' top edge, so
+      the pointer can pass into it without a gap.
     -->
 		<!-- svelte-ignore a11y_no_static_element_interactions: the tooltip only keeps itself open while the pointer is over it, which is not an action -->
 		<div
-			class="timeline-tooltip absolute bottom-[calc(100%-0.5rem)] z-10 flex max-h-56 w-max max-w-88 -translate-x-1/2 flex-col gap-1 overflow-y-auto rounded border border-border bg-bg/95 px-2 py-1 text-xs whitespace-nowrap shadow-lg data-[scrollable=false]:pointer-events-none"
+			class="timeline-tooltip absolute bottom-[calc(100%-0.125rem)] z-10 flex max-h-56 w-max max-w-88 -translate-x-1/2 flex-col gap-1 overflow-y-auto rounded border border-border bg-bg/95 px-2 py-1 text-xs whitespace-nowrap shadow-lg data-[scrollable=false]:pointer-events-none"
 			bind:this={tooltip}
 			hidden={hovered === null}
 			data-scrollable={scrollable}

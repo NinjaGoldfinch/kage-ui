@@ -6,6 +6,7 @@ import TwoTimelines from '../support/TwoTimelines.svelte';
 import type { AdvantageSample, OwnSample, Side, TimelineMarker } from '../../src/lib/timeline/types.js';
 import { ASSUMED_TRACK_WIDTH_PX } from '../../src/lib/timeline/clusters.js';
 import { formatTime } from '../../src/lib/timeline/format.js';
+import { GLYPH_EDGE, glyphUnits } from '../../src/lib/timeline/lane.js';
 import { rulerLabels, rulerLabelStep } from '../../src/lib/timeline/graph.js';
 import { viewingWindow, windowFraction } from '../../src/lib/timeline/window.js';
 
@@ -357,7 +358,7 @@ describe('glyphs near the ends', () => {
 				})
 			});
 			expect(count(body, 'marker-glyph')).toBeGreaterThanOrEqual(2);
-			expect(left(body, 0)).toMatch(/^clamp\(calc\(var\(--spacing\) \* 3\.5\), 0\.000%, calc\(100% - /);
+			expect(left(body, 0)).toMatch(/^clamp\(calc\(var\(--spacing\) \* 3\), 0\.000%, calc\(100% - /);
 			expect(left(body, 1)).toMatch(/^clamp\(.*, 100\.000%, /);
 		});
 	}
@@ -369,6 +370,76 @@ describe('glyphs near the ends', () => {
 		const mid = left(body, 0).match(/^clamp\([^,]*\), ([\d.]+)%,/)![1]!;
 		expect(Number(mid)).toBeCloseTo(windowFraction(300, win) * 100, 3);
 	});
+});
+
+describe('the marker lane', () => {
+	const tagWith = (body: string, name: string) =>
+		body.match(new RegExp(`<[^>]*class="${name}[ "][^>]*>`))![0];
+	const classesOf = (body: string, name: string) =>
+		tagWith(body, name).match(/class="([^"]*)"/)![1]!.split(' ');
+
+	it.each([
+		['markers', {}],
+		['no markers', { markers: [] }],
+		['no curve', { side: null }],
+		['no length', { window: viewingWindow(0, null, 0) }]
+	])('is 24 px at the top of a track that does not change height, with %s', (_, over) => {
+		const { body } = render(Timeline, { props: props(over) });
+		expect(classesOf(body, 'timeline-body')).toContain('h-28');
+		for (const c of ['top-0', 'h-6', 'border-b', 'border-border/40']) {
+			expect(classesOf(body, 'timeline-glyphs')).toContain(c);
+		}
+		expect(classesOf(body, 'timeline-ruler')).toContain('h-7');
+	});
+
+	it('has the graph below it, at the height it had', () => {
+		const { body } = render(Timeline, { props: props() });
+		const graph = classesOf(body, 'timeline-graph');
+		expect(graph).toContain('top-6');
+		expect(graph).toContain('h-[calc(100%-3.25rem)]');
+	});
+
+	it('has the playhead time in the ruler strip', () => {
+		const { body } = render(Timeline, { props: props() });
+		const time = classesOf(body, 'timeline-playhead-time');
+		expect(time).toContain('bottom-1');
+		expect(time).not.toContain('top-1');
+	});
+
+	for (const [name, extra] of [
+		['buttons', { onseek: () => {} }],
+		['marks', {}]
+	] as const) {
+		// Twelve markers at the start, so a two-digit count, three at the end and
+		// one alone between them.
+		const times = [...Array.from({ length: 12 }, (_, i) => i), 300, 598, 599, 600];
+		const many = times.map((videoTimeS) => ({ kind: 'kill', videoTimeS }));
+		const glyphs = () => {
+			const { body } = render(Timeline, { props: props({ markers: many, ...extra }) });
+			return [...body.matchAll(/<(button|span)[^>]*class="marker-glyph[\s\S]*?<\/\1>/g)].map(
+				(m) => m[0]
+			);
+		};
+
+		it(`gives each glyph the width and inset of its count, as ${name}`, () => {
+			const drawn = glyphs();
+			expect(drawn).toHaveLength(3);
+			[12, 1, 3].forEach((n, i) => {
+				const units = glyphUnits(n);
+				const inset = `calc(var(--spacing) * ${units / 2 + GLYPH_EDGE})`;
+				expect(drawn[i]).toContain(`style="left:clamp(${inset}, `);
+				expect(drawn[i]).toContain(`calc(100% - ${inset})); width:calc(var(--spacing) * ${units});`);
+			});
+		});
+
+		it(`puts the count after the icon, in flow, as ${name}`, () => {
+			const [cluster, single] = glyphs();
+			expect(cluster!.indexOf('glyph-badge')).toBeGreaterThan(cluster!.indexOf('<svg'));
+			const badge = cluster!.match(/class="(glyph-badge[^"]*)"/)![1]!.split(' ');
+			expect(badge).not.toContain('absolute');
+			expect(single).not.toContain('glyph-badge');
+		});
+	}
 });
 
 describe('a window with no length', () => {
@@ -396,7 +467,8 @@ describe('a window with no length', () => {
 				expect(body).not.toContain('role="slider"');
 				expect(body).not.toContain('layered');
 				expect(body).not.toContain('ruler-label');
-				expect(body).toMatch(/timeline-body[^"]* h-22 /);
+				expect(body).toMatch(/timeline-body[^"]* h-28 /);
+				expect(body).toMatch(/timeline-glyphs[^"]* h-6 /);
 				expect(body).toContain('timeline-ruler');
 				expect(body).toContain('timeline-playhead');
 			});

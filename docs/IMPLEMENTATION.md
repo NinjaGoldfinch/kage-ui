@@ -153,3 +153,22 @@ After: U-05. Checked by: the gate.
       and the app's `layer` is not drawn.
 - [x] Once the window has a length, everything is drawn as before.
 - [x] The track keeps its height, and no prop or export changes.
+
+## U-07 The markers in a lane above the graph
+
+After: U-06. Checked by: the gate, and a render at 360 px and a desktop width in the review.
+A changed look, so a minor version.
+
+- [x] The markers are drawn in their own 24 px lane at the top of the track, above the graph,
+      with a hairline along its bottom. The track grows by those 24 px: the graph and the
+      ruler keep their heights.
+- [x] The lane is there with or without markers or a curve, so the height does not change with
+      the data.
+- [x] A cluster's count is beside its icon, not over it. A glyph is whole at both ends of the
+      track, and neighbouring glyphs do not overlap: those that would are drawn as one.
+- [x] The playhead's time is in the ruler strip, so it does not cover the lane.
+- [x] No prop or export changes. `layer` is still drawn over the whole track; an app pins to
+      the graph's top edge (`top-6`) or just above the ruler (`bottom-7`), not in the lane.
+- [x] With no length, the track is still empty.
+- [x] `dom` and `server` tests cover the above.
+- [x] `dist/` is rebuilt and committed.
