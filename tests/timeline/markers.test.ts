@@ -250,6 +250,27 @@ describe('markerStyle', () => {
 			ours: true
 		});
 	});
+
+	it("lets the marker's own ours win over the kind's, leaving icon and label", () => {
+		const plain = markerStyle(marker('dragon'));
+		expect(markerStyle({ ...marker('dragon'), ours: false })).toEqual({ ...plain, ours: false });
+		expect(markerStyle({ ...marker('death'), ours: true }).ours).toBe(true);
+		expect(markerStyle({ ...marker('kill'), ours: 'unknown' }).ours).toBe('unknown');
+	});
+
+	it('stays null for a kind it does not know, whatever the marker says', () => {
+		for (const ours of [true, false, 'unknown'] as const) {
+			expect(markerStyle({ ...marker('from_the_future'), ours }).ours).toBeNull();
+		}
+	});
+
+	it('never changes the table', () => {
+		const before = structuredClone(MARKER_STYLE);
+		markerStyle({ ...marker('dragon'), ours: false });
+		markerStyle({ ...marker('death'), ours: true });
+		markerStyle({ ...marker('baron'), ours: 'unknown' });
+		expect(MARKER_STYLE).toEqual(before);
+	});
 });
 
 describe('markerTint', () => {
@@ -281,6 +302,20 @@ describe('markerTint', () => {
 			expect(markerTint(style, 'blue'), kind).toBe('team-blue');
 			expect(markerTint(style, 'red'), kind).toBe('team-blue');
 			expect(markerTint(style, null), kind).toBe('text-2');
+		}
+	});
+
+	it("follows the marker's own ours on each side", () => {
+		const cases = [
+			[true, 'team-blue'],
+			[false, 'team-red'],
+			['unknown', 'text-2']
+		] as const;
+		for (const [ours, tint] of cases) {
+			const style = markerStyle({ ...marker('dragon'), ours });
+			expect(markerTint(style, 'blue'), `${ours}`).toBe(tint);
+			expect(markerTint(style, 'red'), `${ours}`).toBe(tint);
+			expect(markerTint(style, null), `${ours}`).toBe('text-2');
 		}
 	});
 });

@@ -60,6 +60,20 @@ describe('Timeline on the server, with no callbacks', () => {
 		}
 	});
 
+	it('tints a glyph by whose way its marker went, whichever side we played', () => {
+		const dragon = { kind: 'dragon', videoTimeS: 300 };
+		for (const side of ['blue', 'red'] as const) {
+			for (const [marker, tint] of [
+				[dragon, 'team-blue'],
+				[{ ...dragon, ours: false }, 'team-red']
+			] as const) {
+				const { body } = render(Timeline, { props: props({ side, markers: [marker] }) });
+				const style = body.match(/class="marker-glyph[^"]*"[^>]*style="([^"]*)"/)![1];
+				expect(style, side).toContain(`--marker-tint:var(--color-${tint})`);
+			}
+		}
+	});
+
 	it('draws no curve and says why when the side is unknown', () => {
 		const { body } = render(Timeline, { props: props({ side: null }) });
 		expect(body).toContain('Team side unknown — diff unavailable');

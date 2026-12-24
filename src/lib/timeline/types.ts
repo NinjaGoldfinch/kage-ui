@@ -11,12 +11,18 @@ export type Side = 'blue' | 'red';
  *
  * `label`, when present, is the marker's own text and wins over anything read
  * from `payload`. `payload` is already parsed.
+ *
+ * `ours` says whose way it went and wins over what the kind would say: `true`
+ * is our way, `false` the enemy's, and `'unknown'` is one the app draws but
+ * cannot say whose it was. Left out, the kind decides. It has no effect on a
+ * kind this build has no entry for, which stays `muted` whatever `ours` says.
  */
 export type TimelineMarker = {
 	kind: string;
 	videoTimeS: number;
 	label?: string;
 	payload?: Readonly<Record<string, unknown>>;
+	ours?: boolean | 'unknown';
 };
 
 /** One reading of the advantage metrics. Each value is ours minus theirs. */

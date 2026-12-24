@@ -461,6 +461,28 @@ describe('the cluster tooltip', () => {
 		expect(label.split('; ')).toHaveLength(2);
 		expect(label.indexOf('1:00')).toBeLessThan(label.indexOf('1:01'));
 	});
+
+	it("colours each row by its own marker, and the glyph by the lead's", async () => {
+		// The turret comes first in time; the dragon leads.
+		const el = render({
+			markers: [
+				marker({ kind: 'turret', videoTimeS: 60, ours: true }),
+				marker({ kind: 'dragon', videoTimeS: 61, ours: false })
+			]
+		});
+		widen(el);
+		const glyphs = el.querySelectorAll<HTMLElement>('.marker-glyph');
+		expect(glyphs).toHaveLength(1);
+		expect(glyphs[0]!.style.getPropertyValue('--marker-tint')).toBe('var(--color-team-red)');
+
+		const tooltip = await openTooltip(el);
+		const icons = [...tooltip!.querySelectorAll('.tooltip-row > span:first-child')].map((s) =>
+			s.getAttribute('style')
+		);
+		expect(icons).toHaveLength(2);
+		expect(icons[0]).toContain('var(--color-team-blue)');
+		expect(icons[1]).toContain('var(--color-team-red)');
+	});
 });
 
 describe('the pointer on the track', () => {
