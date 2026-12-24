@@ -122,3 +122,23 @@ After: U-03. Checked by: the gate, and a render at 360 px in the review.
 - [x] The head wraps: below the width both need, the metric picker moves under the figures and the legend, and neither is squeezed.
 - [x] Ruler labels are spaced by the measured track width, at least `RULER_LABEL_MIN_PX` apart, and only a label near an end is pinned to it.
 - [x] A marker glyph near either end of the track is drawn whole.
+
+# U3 — What the recorder needs
+
+## U-05 The recorder's timeline rules
+
+What the recorder's own timeline had and this package's did not, so that the recorder can
+draw this one. After: U-04. Checked by: the gate. A changed look, so a minor version: the web
+app gets it when its tag is bumped.
+
+- [x] Our team is always `team-blue` and the enemy always `team-red`, in the graph and in
+      `markerTint`, whichever side of the map was played. The legend is gone. `side` still
+      decides whether a difference is drawn.
+- [x] The two figures in the heading take `team-blue` above zero, `team-red` below and
+      `text-2` at zero (`figureTint`). The player's own figures have no sign and keep `text`.
+- [x] A marker pressed with a pointer lets go of focus; one pressed with Enter keeps it.
+- [x] `layer` is also given `showTip(key, videoTimeS)` and `hideTip(event)`, which open the
+      markers' own tooltip over a pin, and `layerTip` draws what it says for that key.
+- [x] The ruler's figures have the same room below them as between them and the strip's top
+      line, and the first and last labels no longer touch the track's ends. The track keeps its
+      height: the strip is 28 px instead of 24 px, taken from the graph.

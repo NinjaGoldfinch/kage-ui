@@ -28,6 +28,7 @@ export {
 	rulerLabels,
 	sideFromTeam,
 	metricAt,
+	figureTint,
 	graphView,
 	availableMetrics,
 	defaultMetric,

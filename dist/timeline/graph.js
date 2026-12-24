@@ -189,6 +189,16 @@ export function metricAt(samples, metric, side, videoTimeS) {
     }
     return found;
 }
+/**
+ * The colour of a difference: `team-blue` when we are ahead, `team-red` when we
+ * are behind, `text-2` at zero or with no value. The printed sign stays, so
+ * colour is never the only signal.
+ */
+export function figureTint(value) {
+    if (value === null || value === 0)
+        return 'text-2';
+    return value > 0 ? 'team-blue' : 'team-red';
+}
 function ownValueOf(o, m) {
     switch (m) {
         case 'my-gold':
@@ -326,7 +336,8 @@ export function graphView(samples, own, metric, side, window, windowFraction) {
             .map((p, i) => `${i === 0 ? 'M' : 'L'}${x(p.t).toFixed(2)} ${y(p.v).toFixed(2)}`)
             .join(' ');
         const area = `M${x(reduced[0].t).toFixed(2)} ${GRAPH_HEIGHT} ${line.slice(1)} L${x(reduced[reduced.length - 1].t).toFixed(2)} ${GRAPH_HEIGHT} Z`;
-        const end = meta.format(points[points.length - 1].v);
+        const last = points[points.length - 1].v;
+        const end = meta.format(last);
         return {
             kind: 'curve',
             label: meta.label,
@@ -337,7 +348,8 @@ export function graphView(samples, own, metric, side, window, windowFraction) {
             area,
             side,
             mirrored: false,
-            end
+            end,
+            last
         };
     }
     const points = finitePoints(samples, (s) => s.videoTimeS, (s) => valueOf(s, metric));
@@ -369,6 +381,7 @@ export function graphView(samples, own, metric, side, window, windowFraction) {
         area,
         side,
         mirrored: true,
-        end: meta.format(last)
+        end: meta.format(last),
+        last
     };
 }

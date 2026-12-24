@@ -36,6 +36,7 @@ describe('the package entry', () => {
 				'defaultMetric',
 				'displayTime',
 				'downsample',
+				'figureTint',
 				'formatClock',
 				'formatSigned',
 				'formatSignedGold',

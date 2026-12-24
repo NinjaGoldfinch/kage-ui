@@ -30,12 +30,13 @@ export declare const MARKER_STYLE: Record<string, MarkerStyle>;
  */
 export declare function markerStyle(marker: TimelineMarker): MarkerStyle;
 /**
- * The token a marker is tinted with, from the map side we played.
+ * The token a marker is tinted with.
  *
- * Every marker but a death is ours, so it takes our side's colour; a death
- * takes the other side's. With no side known a known kind is `text-2`, and the
- * icon alone tells kinds apart, as it must anyway: colour is never the only
- * signal. A kind this build does not know is always `muted`.
+ * Ours is always `team-blue` and a death always `team-red`, whichever side of
+ * the map we played, as the graph's two halves are. With no side known a known
+ * kind is `text-2`, and the icon alone tells kinds apart, as it must anyway:
+ * colour is never the only signal. A kind this build does not know is always
+ * `muted`.
  */
 export declare function markerTint(style: MarkerStyle, side: Side | null): TintKey;
 export declare function multikillLabel(streak: unknown): string;

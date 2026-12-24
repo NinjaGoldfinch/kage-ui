@@ -5,6 +5,7 @@
  * component renders one of five things instead of reaching into several
  * elements to undo what the last call did.
  */
+import type { TintKey } from './markers.js';
 import type { AdvantageSample, OwnSample, Side, ViewingWindow } from './types.js';
 /**
  * Buckets `points` down to at most `target` entries, keeping the largest
@@ -132,6 +133,8 @@ export type GraphView = {
     mirrored: boolean;
     /** The last value of the metric, in the form the heading prints it. */
     end: string;
+    /** The same value as a number, for its colour. */
+    last: number;
 };
 /**
  * A map side from whatever an app calls its team.
@@ -149,6 +152,12 @@ export declare function sideFromTeam(team: unknown): Side | null;
  * Null when `side` is null: the diff's sign is unknowable, as in `graphView`.
  */
 export declare function metricAt(samples: readonly AdvantageSample[], metric: MetricKey, side: Side | null, videoTimeS: number): number | null;
+/**
+ * The colour of a difference: `team-blue` when we are ahead, `team-red` when we
+ * are behind, `text-2` at zero or with no value. The printed sign stays, so
+ * colour is never the only signal.
+ */
+export declare function figureTint(value: number | null): TintKey;
 /** An own metric at the playhead: the last finite value at or before it, or null. */
 export declare function ownAt(own: readonly OwnSample[], metric: OwnMetric, videoTimeS: number): number | null;
 /**
