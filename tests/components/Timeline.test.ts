@@ -370,3 +370,36 @@ describe('glyphs near the ends', () => {
 		expect(Number(mid)).toBeCloseTo(windowFraction(300, win) * 100, 3);
 	});
 });
+
+describe('a window with no length', () => {
+	const layer = createRawSnippet(() => ({ render: () => `<i class="layered"></i>` }));
+	const gold: OwnSample[] = [
+		{ videoTimeS: 0, gold: 500, cs: 0, level: 1 },
+		{ videoTimeS: 600, gold: 9000, cs: 100, level: 12 }
+	];
+
+	for (const [name, window] of [
+		['a span of 0', viewingWindow(0, null, 0)],
+		['a negative span', { start: 0, end: -1, span: -1 }]
+	] as const) {
+		for (const [kind, extra] of [
+			['with onseek', { onseek: () => {} }],
+			['without onseek', {}]
+		] as const) {
+			it(`draws an empty track for ${name}, ${kind}`, () => {
+				const { body } = render(Timeline, {
+					props: props({ window, own: gold, layer, ...extra })
+				});
+				expect(body).not.toContain('marker-glyph');
+				expect(body).not.toContain('glyph-badge');
+				expect(body).not.toContain('timeline-graph');
+				expect(body).not.toContain('role="slider"');
+				expect(body).not.toContain('layered');
+				expect(body).not.toContain('ruler-label');
+				expect(body).toMatch(/timeline-body[^"]* h-22 /);
+				expect(body).toContain('timeline-ruler');
+				expect(body).toContain('timeline-playhead');
+			});
+		}
+	}
+});

@@ -635,3 +635,57 @@ describe("the layer's tooltip", () => {
 		expect(tooltip.hidden).toBe(true);
 	});
 });
+
+describe('a window with no length', () => {
+	const none = () => viewingWindow(0, null, 0);
+
+	function renderReactive(window: Props['window']) {
+		host = document.createElement('div');
+		document.body.append(host);
+		const props = reactive({
+			markers: [marker({ videoTimeS: 60 }), marker({ kind: 'death', videoTimeS: 300 })],
+			samples: [sample({ gold: -1000, videoTimeS: 0 }), sample({ gold: 2000, videoTimeS: 600 })],
+			side: 'blue' as Side | null,
+			metric: 'gold' as MetricKey,
+			window,
+			currentTimeS: 0,
+			onseek: () => {},
+			layer: createRawSnippet<[{ fraction: (t: number) => number }]>((arg) => ({
+				render: () => `<i class="layered" data-a="${arg().fraction(150)}"></i>`
+			}))
+		});
+		instance = mount(Timeline, { target: host, props });
+		return { el: host, props };
+	}
+
+	it('draws an empty track until there is a length, then everything', () => {
+		const { el, props } = renderReactive(none());
+		expect(el.querySelectorAll('.marker-glyph')).toHaveLength(0);
+		expect(el.querySelector('.timeline-graph')).toBeNull();
+		expect(el.querySelector('.layered')).toBeNull();
+		expect(track(el).classList.contains('h-22')).toBe(true);
+
+		props.window = viewingWindow(0, 600, 600);
+		flushSync();
+		expect(el.querySelectorAll('.marker-glyph')).toHaveLength(2);
+		expect(el.querySelector('.timeline-graph')).not.toBeNull();
+		expect(el.querySelector<HTMLElement>('.layered')!.dataset.a).toBe('0.25');
+	});
+
+	it('closes an open tooltip when the length goes away', () => {
+		const { el, props } = renderReactive(viewingWindow(0, 600, 600));
+		const tooltip = el.querySelector<HTMLElement>('.timeline-tooltip')!;
+		el.querySelector('.marker-glyph')!.dispatchEvent(new MouseEvent('mouseenter'));
+		flushSync();
+		expect(tooltip.hidden).toBe(false);
+
+		// The glyph goes with no `mouseleave`.
+		props.window = none();
+		flushSync();
+		expect(tooltip.hidden).toBe(true);
+
+		props.window = viewingWindow(0, 600, 600);
+		flushSync();
+		expect(tooltip.hidden).toBe(true);
+	});
+});
