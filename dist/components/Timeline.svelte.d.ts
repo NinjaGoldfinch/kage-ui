@@ -26,7 +26,9 @@ interface Props {
     onscrubstart?: ((track: HTMLElement, e: PointerEvent) => void) | undefined;
     /**
      * Drawn inside the track after the markers, given the window's own fraction
-     * and the tooltip: `showTip` on `mouseenter`, `hideTip` on `mouseleave`.
+     * and the tooltip: `showTip` on `mouseenter`, `hideTip` on `mouseleave`. The
+     * track's top 24 px are the marker lane, so pin below it (`top-6`) or above
+     * the ruler (`bottom-7`).
      */
     layer?: Snippet<[
         {

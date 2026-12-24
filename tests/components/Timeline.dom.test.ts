@@ -219,8 +219,9 @@ describe('the ruler', () => {
 		});
 		expect(el.querySelector('.ruler-label')!.classList).toContain('pl-2');
 		expect(el.querySelector('.timeline-ruler')!.classList).toContain('h-7');
-		expect(el.querySelector('.timeline-glyphs')!.classList).toContain('bottom-7');
-		expect(el.querySelector('.timeline-graph')!.classList).toContain('h-[calc(100%-1.75rem)]');
+		expect(el.querySelector('.timeline-glyphs')!.classList).toContain('h-6');
+		expect(el.querySelector('.timeline-graph')!.classList).toContain('top-6');
+		expect(el.querySelector('.timeline-graph')!.classList).toContain('h-[calc(100%-3.25rem)]');
 	});
 
 	it('labels from zero, which is where the window starts', () => {
@@ -288,7 +289,7 @@ describe('markers', () => {
 		expect(ASSUMED_TRACK_WIDTH_PX).toBe(640);
 		// 30 s of a 600 s window is 32 px at 640 px: two glyphs.
 		const el = render({
-			markers: [marker({ videoTimeS: 0 }), marker({ videoTimeS: 30 })]
+			markers: [marker({ videoTimeS: 60 }), marker({ videoTimeS: 90 })]
 		});
 		expect(el.querySelectorAll('.marker-glyph')).toHaveLength(2);
 		expect(el.querySelector('.glyph-badge')).toBeNull();
@@ -298,6 +299,33 @@ describe('markers', () => {
 		flushSync();
 		expect(el.querySelectorAll('.marker-glyph')).toHaveLength(1);
 		expect(el.querySelector('.glyph-badge')?.textContent).toBe('2');
+	});
+});
+
+describe('the marker lane', () => {
+	// 126 s and 128 s start more than `CLUSTER_PX` apart at 640 px, but the
+	// cluster's glyph would overlap the single one.
+	it('makes one glyph of a cluster and a marker too close to it', () => {
+		const seeks: number[] = [];
+		const el = render({
+			markers: [100, 126, 128].map((videoTimeS) => marker({ videoTimeS })),
+			onseek: (t: number) => seeks.push(t)
+		});
+		expect(el.querySelectorAll('.marker-glyph')).toHaveLength(1);
+		expect(el.querySelector('.glyph-badge')?.textContent).toBe('3');
+		el.querySelector<HTMLButtonElement>('.marker-glyph')!.click();
+		expect(seeks).toEqual([100]);
+	});
+
+	it('leaves the layer over the whole track, outside the lane', () => {
+		const layer = createRawSnippet(() => ({ render: () => `<i class="layered"></i>` }));
+		const el = render({ layer });
+		expect(el.querySelector('.layered')!.parentElement).toBe(track(el));
+	});
+
+	it('keeps the tooltip clear of the glyph under it', () => {
+		const tooltip = render().querySelector('.timeline-tooltip')!;
+		expect(tooltip.classList).toContain('bottom-[calc(100%-0.125rem)]');
 	});
 });
 
@@ -362,7 +390,7 @@ describe('the cluster tooltip', () => {
 	});
 
 	it('takes the pointer only when it actually overflows', async () => {
-		// It overlaps the top of the track, so making it hoverable unconditionally
+		// It reaches the top of the track, so making it hoverable unconditionally
 		// would put a dead strip over the glyphs underneath.
 		const el = render({ markers: [marker({ videoTimeS: 60 })] });
 		widen(el);
@@ -663,13 +691,14 @@ describe('a window with no length', () => {
 		expect(el.querySelectorAll('.marker-glyph')).toHaveLength(0);
 		expect(el.querySelector('.timeline-graph')).toBeNull();
 		expect(el.querySelector('.layered')).toBeNull();
-		expect(track(el).classList.contains('h-22')).toBe(true);
+		expect(track(el).classList.contains('h-28')).toBe(true);
 
 		props.window = viewingWindow(0, 600, 600);
 		flushSync();
 		expect(el.querySelectorAll('.marker-glyph')).toHaveLength(2);
 		expect(el.querySelector('.timeline-graph')).not.toBeNull();
 		expect(el.querySelector<HTMLElement>('.layered')!.dataset.a).toBe('0.25');
+		expect(track(el).classList.contains('h-28')).toBe(true);
 	});
 
 	it('closes an open tooltip when the length goes away', () => {
