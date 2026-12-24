@@ -24,10 +24,19 @@ interface Props {
     /** Click-to-seek and hold-to-scrub. Without both, the track takes no pointer input. */
     onscrub?: ((track: HTMLElement, clientX: number) => void) | undefined;
     onscrubstart?: ((track: HTMLElement, e: PointerEvent) => void) | undefined;
-    /** Drawn inside the track after the markers, given the window's own fraction. */
-    layer?: Snippet<[{
-        fraction: (videoTimeS: number) => number;
-    }]> | undefined;
+    /**
+     * Drawn inside the track after the markers, given the window's own fraction
+     * and the tooltip: `showTip` on `mouseenter`, `hideTip` on `mouseleave`.
+     */
+    layer?: Snippet<[
+        {
+            fraction: (videoTimeS: number) => number;
+            showTip: (key: string | number, videoTimeS: number) => void;
+            hideTip: (e: MouseEvent) => void;
+        }
+    ]> | undefined;
+    /** What the tooltip says for a key the layer passed to `showTip`. */
+    layerTip?: Snippet<[string | number]> | undefined;
 }
 declare const Timeline: import("svelte").Component<Props, {}, "">;
 type Timeline = ReturnType<typeof Timeline>;

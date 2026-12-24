@@ -50,13 +50,13 @@ describe('Timeline on the server, with no callbacks', () => {
 		expect(body).toContain('5:00');
 	});
 
-	it('uses blue for our side when side is blue and red when it is red', () => {
-		expect(render(Timeline, { props: props({ side: 'blue' }) }).body).toContain(
-			'--tl-ours:var(--color-team-blue)'
-		);
-		expect(render(Timeline, { props: props({ side: 'red' }) }).body).toContain(
-			'--tl-ours:var(--color-team-red)'
-		);
+	it('uses blue for our team and red for the enemy whichever side we played', () => {
+		for (const side of ['blue', 'red'] as const) {
+			const { body } = render(Timeline, { props: props({ side }) });
+			expect(body, side).toContain('--tl-ours:var(--color-team-blue)');
+			expect(body, side).toContain('--tl-theirs:var(--color-team-red)');
+			expect(body, side).not.toContain('timeline-legend');
+		}
 	});
 
 	it('draws no curve and says why when the side is unknown', () => {

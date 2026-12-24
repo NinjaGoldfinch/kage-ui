@@ -7,6 +7,7 @@
  */
 
 import { formatSigned, formatSignedGold, formatTime } from './format.js';
+import type { TintKey } from './markers.js';
 import type { AdvantageSample, OwnSample, Side, ViewingWindow } from './types.js';
 
 /**
@@ -211,6 +212,8 @@ export type GraphView =
 			mirrored: boolean;
 			/** The last value of the metric, in the form the heading prints it. */
 			end: string;
+			/** The same value as a number, for its colour. */
+			last: number;
 	  };
 
 /**
@@ -260,6 +263,16 @@ export function metricAt(
 		if (v !== null) found = v;
 	}
 	return found;
+}
+
+/**
+ * The colour of a difference: `team-blue` when we are ahead, `team-red` when we
+ * are behind, `text-2` at zero or with no value. The printed sign stays, so
+ * colour is never the only signal.
+ */
+export function figureTint(value: number | null): TintKey {
+	if (value === null || value === 0) return 'text-2';
+	return value > 0 ? 'team-blue' : 'team-red';
 }
 
 function ownValueOf(o: OwnSample, m: OwnMetric): number | null {
@@ -443,7 +456,8 @@ export function graphView(
 		const area = `M${x(reduced[0]!.t).toFixed(2)} ${GRAPH_HEIGHT} ${line.slice(1)} L${x(
 			reduced[reduced.length - 1]!.t
 		).toFixed(2)} ${GRAPH_HEIGHT} Z`;
-		const end = meta.format(points[points.length - 1]!.v);
+		const last = points[points.length - 1]!.v;
+		const end = meta.format(last);
 		return {
 			kind: 'curve',
 			label: meta.label,
@@ -454,7 +468,8 @@ export function graphView(
 			area,
 			side,
 			mirrored: false,
-			end
+			end,
+			last
 		};
 	}
 
@@ -492,6 +507,7 @@ export function graphView(
 		area,
 		side,
 		mirrored: true,
-		end: meta.format(last)
+		end: meta.format(last),
+		last
 	};
 }

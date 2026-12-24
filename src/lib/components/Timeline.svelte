@@ -2,9 +2,12 @@
   The rich timeline: the advantage curve, the marker glyphs, the ruler and the
   playhead, in a card.
 
-  The graph is ours minus theirs, so the area above the baseline is our side's
-  and the area below is the other's, in the map side's own colour
-  (`--tl-ours`, `--tl-theirs`), never win and loss: we can be on either side.
+  The graph is ours minus theirs, so the area above the baseline is our team's,
+  always `team-blue` (`--tl-ours`), and the area below is the enemy's, always
+  `team-red` (`--tl-theirs`), whichever side of the map we played, so it needs
+  no legend. The markers and the two figures in the heading follow the same
+  rule. That is not ninja-design's meaning of `team-blue`, the Blue side of the
+  map, and is deliberate. `side` still decides whether a difference is drawn.
 
   The player's own gold, CS and level (`own`) are drawn as one line on a
   0-to-max scale instead: they are not a difference, so they need no side.
@@ -31,7 +34,10 @@
 
   `layer` is drawn inside the track, after the markers, for anything the app
   wants to pin to the timeline (its own notes, say). It is given `fraction`, the
-  position of a video time in the current window.
+  position of a video time in the current window, and `showTip` and `hideTip`,
+  which open and close the markers' own tooltip over a pin. The app draws what
+  it says in `layerTip`, given the key it passed to `showTip`. The track clips
+  what is drawn in it, so a layer cannot draw a tooltip of its own.
 -->
 
 <script lang="ts">
@@ -46,6 +52,7 @@
 	} from '../timeline/clusters.js';
 	import {
 		availableMetrics,
+		figureTint,
 		GRAPH_HEIGHT,
 		GRAPH_WIDTH,
 		graphView,
@@ -95,8 +102,23 @@
 		/** Click-to-seek and hold-to-scrub. Without both, the track takes no pointer input. */
 		onscrub?: ((track: HTMLElement, clientX: number) => void) | undefined;
 		onscrubstart?: ((track: HTMLElement, e: PointerEvent) => void) | undefined;
-		/** Drawn inside the track after the markers, given the window's own fraction. */
-		layer?: Snippet<[{ fraction: (videoTimeS: number) => number }]> | undefined;
+		/**
+		 * Drawn inside the track after the markers, given the window's own fraction
+		 * and the tooltip: `showTip` on `mouseenter`, `hideTip` on `mouseleave`.
+		 */
+		layer?:
+			| Snippet<
+					[
+						{
+							fraction: (videoTimeS: number) => number;
+							showTip: (key: string | number, videoTimeS: number) => void;
+							hideTip: (e: MouseEvent) => void;
+						}
+					]
+			  >
+			| undefined;
+		/** What the tooltip says for a key the layer passed to `showTip`. */
+		layerTip?: Snippet<[string | number]> | undefined;
 	}
 
 	const {
@@ -112,16 +134,17 @@
 		onseek,
 		onscrub,
 		onscrubstart,
-		layer
+		layer,
+		layerTip
 	}: Props = $props();
 
 	const uid = $props.id();
 
 	// Written out in full so Tailwind finds each class.
 	const ALIGN_CLASS = {
-		start: 'translate-x-0',
+		start: 'translate-x-0 pl-2',
 		centre: '-translate-x-1/2',
-		end: '-translate-x-full'
+		end: '-translate-x-full pr-2'
 	} as const;
 
 	// A glyph's centre stays this far from either edge: half of `size-5` plus the
@@ -167,9 +190,9 @@
 	const view = $derived(graphView(samples, own, metric, side, window, windowFraction));
 	const playheadPct = $derived(windowFraction(currentTimeS, window) * 100);
 
-	// Our side's colour and the other's, for the fill, the legend and the markers.
-	const ours = $derived(side === 'red' ? TINT['team-red'] : TINT['team-blue']);
-	const theirs = $derived(side === 'red' ? TINT['team-blue'] : TINT['team-red']);
+	// Our team's colour and the enemy's, whichever side of the map we played.
+	const ours = TINT['team-blue'];
+	const theirs = TINT['team-red'];
 	// The own curve's fill. **Not in DESIGN.md: the owner's choice.** Built as
 	// `text-2` whatever the side; this is the one place to change it.
 	const ownTint = TINT['text-2'];
@@ -183,12 +206,16 @@
 	// The figure at the playhead and at the end, and the playhead's own time, all
 	// measured from the window's start as the controls and the ruler are.
 	const atPlayhead = $derived.by(() => {
-		if (view.kind !== 'curve' || metric === 'none') return '—';
+		if (view.kind !== 'curve' || metric === 'none') return { value: null, text: '—' };
 		const value = isOwnMetric(metric)
 			? ownAt(own, metric, currentTimeS)
 			: metricAt(samples, metric, side, currentTimeS);
-		return value === null ? '—' : METRIC_META[metric].format(value);
+		return { value, text: value === null ? '—' : METRIC_META[metric].format(value) };
 	});
+	// Only a difference has a sign to colour; the player's own figures stay `text`.
+	function figureColour(value: number | null): string | undefined {
+		return view.kind === 'curve' && view.mirrored ? TINT[figureTint(value)] : undefined;
+	}
 	const playheadTime = $derived(formatTime(Math.max(0, currentTimeS - window.start)));
 
 	// Clusters are measured in pixels, so they have to be recomputed when the
@@ -214,9 +241,22 @@
 	// rescale with the container without any JS.
 	const minorGap = $derived(`${((ruler.step / 4 / (window.span || 1)) * 100).toFixed(4)}%`);
 
-	/** The cluster the tooltip is showing, by index. */
-	let hovered = $state<number | null>(null);
-	const hoveredCluster = $derived(hovered === null ? null : (clusters[hovered] ?? null));
+	/**
+	 * Lets a marker go after a pointer press, so the next arrow key or Space does
+	 * not match `:focus-visible` on it. Enter and Space raise a click whose
+	 * `detail` is 0, and keep focus.
+	 */
+	function seekFrom(e: MouseEvent & { currentTarget: HTMLElement }, videoTimeS: number) {
+		onseek?.(videoTimeS);
+		if (e.detail > 0) e.currentTarget.blur();
+	}
+
+	/** What the tooltip is showing: a cluster, by index, or a pin in the app's layer, by its key. */
+	let hovered = $state<{ cluster: number } | { key: string | number } | null>(null);
+	const hoveredCluster = $derived(
+		hovered && 'cluster' in hovered ? (clusters[hovered.cluster] ?? null) : null
+	);
+	const hoveredKey = $derived(hovered && 'key' in hovered ? hovered.key : null);
 	let tooltipLeft = $state(0);
 	let scrollable = $state(false);
 
@@ -245,8 +285,8 @@
 		if (scrollable) tooltip.scrollTop = 0;
 	}
 
-	function showTooltip(index: number, percent: number) {
-		hovered = index;
+	function showTooltip(target: { cluster: number } | { key: string | number }, percent: number) {
+		hovered = target;
 		// Measured after the DOM has the content.
 		queueMicrotask(() => placeTooltip(percent));
 	}
@@ -260,6 +300,11 @@
 		hovered = null;
 	}
 
+	const fraction = (videoTimeS: number) => windowFraction(videoTimeS, window);
+	const showTip = (key: string | number, videoTimeS: number) => {
+		if (layerTip) showTooltip({ key }, fraction(videoTimeS) * 100);
+	};
+
 	const scrubs = $derived(onscrub !== undefined || onscrubstart !== undefined);
 </script>
 
@@ -268,25 +313,17 @@
 	style="--tl-ours:{ours}; --tl-theirs:{theirs}; --tl-own:{ownTint}"
 >
 	<div class="timeline-head mb-3 flex flex-wrap items-start justify-between gap-4">
-		<div class="flex min-h-10 min-w-0 flex-1 basis-64 flex-col gap-1">
+		<div class="flex min-h-7 min-w-0 flex-1 basis-64 flex-col justify-center">
 			{#if view.kind === 'curve'}
 				<p class="timeline-figures m-0 flex flex-wrap items-baseline gap-x-3 text-sm tabular-nums">
 					<span class="font-medium">{view.label}</span>
-					<span>{atPlayhead}<span class="text-muted">{` at ${playheadTime}`}</span></span>
-					<span>{view.end}<span class="text-muted">{' at end'}</span></span>
+					<span class="timeline-figure-now" style:color={figureColour(atPlayhead.value)}
+						>{atPlayhead.text}<span class="text-muted">{` at ${playheadTime}`}</span></span
+					>
+					<span class="timeline-figure-end" style:color={figureColour(view.last)}
+						>{view.end}<span class="text-muted">{' at end'}</span></span
+					>
 				</p>
-				{#if view.mirrored && view.side}
-				<p class="timeline-legend m-0 flex items-center gap-3 text-xs text-muted">
-					<span class="inline-flex items-center gap-1.5">
-						<span class="size-2.5 rounded-sm" style="background-color:var(--tl-ours)"></span>
-						{view.side === 'blue' ? 'Blue, your side' : 'Red, your side'}
-					</span>
-					<span class="inline-flex items-center gap-1.5">
-						<span class="size-2.5 rounded-sm" style="background-color:var(--tl-theirs)"></span>
-						{view.side === 'blue' ? 'Red' : 'Blue'}
-					</span>
-				</p>
-				{/if}
 			{:else}
 				<p class="timeline-summary m-0 min-h-5 text-sm text-muted">{view.summary}</p>
 			{/if}
@@ -372,7 +409,7 @@
              and the track holds the marker buttons. -->
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex: the role is a slider while `onseek` is given, and the rule cannot see a conditional role -->
 				<svg
-					class="timeline-graph absolute inset-x-0 top-0 block h-[calc(100%-1.5rem)] w-full focus-visible:-outline-offset-2"
+					class="timeline-graph absolute inset-x-0 top-0 block h-[calc(100%-1.75rem)] w-full focus-visible:-outline-offset-2"
 					viewBox="0 0 {GRAPH_WIDTH} {GRAPH_HEIGHT}"
 					preserveAspectRatio="none"
 					role={slider ? 'slider' : undefined}
@@ -471,7 +508,7 @@
 				</svg>
 			{/if}
 
-			<div class="timeline-glyphs pointer-events-none absolute inset-x-0 top-0 bottom-6">
+			<div class="timeline-glyphs pointer-events-none absolute inset-x-0 top-0 bottom-7">
 				{#each clusters as cluster, index (index)}
 					{@const lead = leadMarker(cluster)}
 					{@const style = markerStyle(lead)}
@@ -488,8 +525,8 @@
 							data-cluster={index}
 							style="left:clamp({GLYPH_INSET}, {percent.toFixed(3)}%, calc(100% - {GLYPH_INSET})); --marker-tint:{tint}; color:var(--marker-tint); background-color:color-mix(in oklab, var(--marker-tint) 25%, var(--color-surface))"
 							aria-label={label}
-							onclick={() => onseek(cluster[0]!.videoTimeS)}
-							onmouseenter={() => showTooltip(index, percent)}
+							onclick={(e) => seekFrom(e, cluster[0]!.videoTimeS)}
+							onmouseenter={() => showTooltip({ cluster: index }, percent)}
 							onmouseleave={hideTooltip}
 						>
 							<ReviewIcon name={style.icon} size={12} />
@@ -521,17 +558,18 @@
 				{/each}
 			</div>
 
-			{@render layer?.({ fraction: (videoTimeS) => windowFraction(videoTimeS, window) })}
+			{@render layer?.({ fraction, showTip, hideTip: hideTooltip })}
 
 			<div
-				class="timeline-ruler absolute inset-x-0 bottom-0 h-6 border-t border-border/40 bg-top-left bg-no-repeat text-xs text-muted"
+				class="timeline-ruler absolute inset-x-0 bottom-0 h-7 border-t border-border/40 bg-top-left bg-no-repeat text-xs text-muted"
 				style="background-image:repeating-linear-gradient(to right, color-mix(in oklab, var(--color-border) 70%, transparent) 0, color-mix(in oklab, var(--color-border) 70%, transparent) 1px, transparent 1px, transparent {minorGap}); background-size:100% 0.35rem"
 			>
 				{#each ruler.labels as label (label.t)}
-					<!-- Spaced by the measured track width. The start label is flush left
-					and only a label near the right end is flush right, so neither is
-					cut off by `overflow: hidden`; every other label is centred on its
-					tick. -->
+					<!-- Spaced by the measured track width. The start label sits just inside
+					the left end and only a label near the right end sits just inside the
+					right one, so neither touches the edge or is cut off by `overflow:
+					hidden`; every other label is centred on its tick. The strip leaves
+					the same room below the figures as between them and its top line. -->
 					<span
 						class="ruler-label absolute top-1.5 whitespace-nowrap tabular-nums {ALIGN_CLASS[label.align]}"
 						style="left:{((label.t / (window.span || 1)) * 100).toFixed(3)}%"
@@ -582,6 +620,8 @@
 						<MarkerTimes {marker} />
 					</span>
 				{/each}
+			{:else if hoveredKey !== null}
+				{@render layerTip?.(hoveredKey)}
 			{/if}
 		</div>
 	</div>

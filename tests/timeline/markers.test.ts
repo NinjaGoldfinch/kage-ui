@@ -257,11 +257,11 @@ describe('markerTint', () => {
 	const death = markerStyle(marker('death'));
 	const unknown = markerStyle(marker('from_the_future'));
 
-	it("tints ours in our side's colour and a death in the other's", () => {
-		expect(markerTint(kill, 'blue')).toBe('team-blue');
-		expect(markerTint(death, 'blue')).toBe('team-red');
-		expect(markerTint(kill, 'red')).toBe('team-red');
-		expect(markerTint(death, 'red')).toBe('team-blue');
+	it('tints ours blue and a death red whichever side we played', () => {
+		for (const side of ['blue', 'red'] as const) {
+			expect(markerTint(kill, side), side).toBe('team-blue');
+			expect(markerTint(death, side), side).toBe('team-red');
+		}
 	});
 
 	it('is text-2 for a known kind when the side is unknown', () => {
@@ -279,7 +279,7 @@ describe('markerTint', () => {
 		for (const kind of ['takedown', 'epic']) {
 			const style = markerStyle(marker(kind));
 			expect(markerTint(style, 'blue'), kind).toBe('team-blue');
-			expect(markerTint(style, 'red'), kind).toBe('team-red');
+			expect(markerTint(style, 'red'), kind).toBe('team-blue');
 			expect(markerTint(style, null), kind).toBe('text-2');
 		}
 	});

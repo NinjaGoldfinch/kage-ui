@@ -8,6 +8,7 @@ import type { AdvantageSample, OwnSample, Side, TimelineMarker } from '../../src
 import { viewingWindow } from '../../src/lib/timeline/window.js';
 import { resizeTo } from '../support/resize.js';
 import LayeredTimeline from '../support/LayeredTimeline.svelte';
+import TippedTimeline from '../support/TippedTimeline.svelte';
 import { reactive } from '../support/reactive.svelte.js';
 
 /**
@@ -146,25 +147,56 @@ describe("the graph's states", () => {
 		sample({ gold: -1000, videoTimeS: 0 }),
 		sample({ gold: 2000, videoTimeS: 600 })
 	];
-	const oursOf = (el: HTMLElement) =>
-		el.querySelector<HTMLElement>('.vod-timeline')?.style.getPropertyValue('--tl-ours');
+	const colourOf = (el: HTMLElement, name: '--tl-ours' | '--tl-theirs') =>
+		el.querySelector<HTMLElement>('.vod-timeline')?.style.getPropertyValue(name);
 
-	it("fills our side's half with team-blue when we are ORDER", () => {
+	it("fills our half with team-blue and the enemy's with team-red when we are ORDER", () => {
 		const el = render({ side: 'blue', samples: twoSamples() });
-		expect(oursOf(el)).toBe('var(--color-team-blue)');
+		expect(colourOf(el, '--tl-ours')).toBe('var(--color-team-blue)');
+		expect(colourOf(el, '--tl-theirs')).toBe('var(--color-team-red)');
 		expect(el.querySelector('.tl-area-ahead')?.getAttribute('fill')).toMatch(/^url\(#.+-fill-ahead\)$/);
-		expect(el.querySelector('.timeline-legend')?.textContent).toMatch(/Blue, your side\s*Red/);
 	});
 
-	it("fills our side's half with team-red when we are CHAOS", () => {
+	it('fills them the same when we are CHAOS', () => {
 		const el = render({ side: 'red', samples: twoSamples() });
-		expect(oursOf(el)).toBe('var(--color-team-red)');
-		expect(el.querySelector('.timeline-legend')?.textContent).toMatch(/Red, your side\s*Blue/);
+		expect(colourOf(el, '--tl-ours')).toBe('var(--color-team-blue)');
+		expect(colourOf(el, '--tl-theirs')).toBe('var(--color-team-red)');
 	});
 
-	it('draws no legend when the side is unknown', () => {
+	it('colours each figure by its own sign, and text-2 at zero', () => {
+		const colours = (golds: [number, number]) => {
+			const el = render({
+				samples: [
+					sample({ gold: golds[0], videoTimeS: 0 }),
+					sample({ gold: golds[1], videoTimeS: 600 })
+				],
+				currentTimeS: 300
+			});
+			return ['.timeline-figure-now', '.timeline-figure-end'].map((c) =>
+				el.querySelector(c)?.getAttribute('style')
+			);
+		};
+		const [now, end] = colours([-1000, 2000]);
+		expect(now).toContain('var(--color-team-red)');
+		expect(end).toContain('var(--color-team-blue)');
+		for (const style of colours([0, 0])) expect(style).toContain('var(--color-text-2)');
+	});
+
+	it("leaves the player's own figures uncoloured", () => {
+		const own: OwnSample[] = [0, 600].map((videoTimeS) => ({
+			videoTimeS,
+			gold: 500,
+			cs: null,
+			level: null
+		}));
+		const el = render({ own, metric: 'my-gold' });
+		expect(el.querySelector('.timeline-figure-end')?.getAttribute('style') ?? '').not.toContain(
+			'color'
+		);
+	});
+
+	it('draws no graph when the side is unknown', () => {
 		const el = render({ side: null, samples: twoSamples() });
-		expect(el.querySelector('.timeline-legend')).toBeNull();
 		expect(el.querySelector('.timeline-graph')).toBeNull();
 	});
 
@@ -178,6 +210,19 @@ describe("the graph's states", () => {
 });
 
 describe('the ruler', () => {
+	it('keeps the first label off the edge and the graph and markers clear of the strip', () => {
+		const el = render({
+			samples: [
+				{ videoTimeS: 0, gold: 0, kills: 0, cs: 0 },
+				{ videoTimeS: 600, gold: 2000, kills: 3, cs: 10 }
+			]
+		});
+		expect(el.querySelector('.ruler-label')!.classList).toContain('pl-2');
+		expect(el.querySelector('.timeline-ruler')!.classList).toContain('h-7');
+		expect(el.querySelector('.timeline-glyphs')!.classList).toContain('bottom-7');
+		expect(el.querySelector('.timeline-graph')!.classList).toContain('h-[calc(100%-1.75rem)]');
+	});
+
 	it('labels from zero, which is where the window starts', () => {
 		// The ruler reads 0:00 where the player starts, so the skipped loading
 		// screen is not a stretch of timeline with nothing in it.
@@ -521,7 +566,7 @@ describe('the link picker', () => {
 		expect(onmetric).not.toHaveBeenCalled();
 	});
 
-	it('redraws an own curve without the team legend when switched to my-cs', () => {
+	it('redraws as an own curve when switched to my-cs', () => {
 		host = document.createElement('div');
 		document.body.append(host);
 		const props = reactive({
@@ -536,15 +581,57 @@ describe('the link picker', () => {
 		});
 		instance = mount(Timeline, { target: host, props });
 		const before = host.querySelector('.tl-line')!.getAttribute('d');
-		expect(host.querySelector('.timeline-legend')).not.toBeNull();
+		expect(host.querySelector('.tl-baseline')).not.toBeNull();
 
 		props.metric = 'my-cs';
 		flushSync();
 		expect(host.querySelector('.tl-line')!.getAttribute('d')).not.toBe(before);
-		expect(host.querySelector('.timeline-legend')).toBeNull();
+		expect(host.querySelector('.tl-baseline')).toBeNull();
 		const fill = host.querySelector('.tl-area-own')!.getAttribute('fill')!;
 		const id = fill.match(/^url\(#(.+)\)$/)![1]!;
 		expect(id).toMatch(/-fill-own$/);
 		expect(host.querySelector('svg.timeline-graph')!.querySelector(`[id="${id}"]`)).not.toBeNull();
+	});
+});
+
+describe('focus after a press on a marker', () => {
+	const press = (detail: number) => {
+		const seeks: number[] = [];
+		const el = render({
+			markers: [marker({ videoTimeS: 90 })],
+			onseek: (t: number) => seeks.push(t)
+		});
+		const glyph = el.querySelector<HTMLButtonElement>('.marker-glyph')!;
+		glyph.focus();
+		glyph.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+		return { seeks, focused: document.activeElement === glyph };
+	};
+
+	it('lets go after a pointer press, and still seeks', () => {
+		expect(press(1)).toEqual({ seeks: [90], focused: false });
+	});
+
+	it('keeps it on the click Enter raises, and seeks', () => {
+		expect(press(0)).toEqual({ seeks: [90], focused: true });
+	});
+});
+
+describe("the layer's tooltip", () => {
+	it("shows the app's text in the markers' own box, as text, and closes", () => {
+		host = document.createElement('div');
+		document.body.append(host);
+		instance = mount(TippedTimeline, { target: host });
+		const pin = host.querySelector('.pin')!;
+		const tooltip = host.querySelector<HTMLElement>('.timeline-tooltip')!;
+		expect(tooltip.hidden).toBe(true);
+
+		pin.dispatchEvent(new MouseEvent('mouseenter'));
+		flushSync();
+		expect(tooltip.hidden).toBe(false);
+		expect(tooltip.querySelector('.tip-text')?.textContent).toBe('n1: A <b>note</b>');
+
+		pin.dispatchEvent(new MouseEvent('mouseleave'));
+		flushSync();
+		expect(tooltip.hidden).toBe(true);
 	});
 });

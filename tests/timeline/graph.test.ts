@@ -3,6 +3,7 @@ import {
 	availableMetrics,
 	defaultMetric,
 	downsample,
+	figureTint,
 	graphView,
 	isOwnMetric,
 	isTeamMetric,
@@ -582,5 +583,14 @@ describe('rulerLabels', () => {
 		for (let i = 1; i < labels.length - 1; i++) {
 			expect(labels[i]!.t - labels[i - 1]!.t).toBe(900);
 		}
+	});
+});
+
+describe('figureTint', () => {
+	it('is blue ahead, red behind and neutral at zero or with no value', () => {
+		expect(figureTint(1)).toBe('team-blue');
+		expect(figureTint(-1)).toBe('team-red');
+		expect(figureTint(0)).toBe('text-2');
+		expect(figureTint(null)).toBe('text-2');
 	});
 });
