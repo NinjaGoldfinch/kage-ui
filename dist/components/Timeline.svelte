@@ -32,6 +32,10 @@
   spaced for that width too. Nothing here reads a
   browser global while rendering.
 
+  Until the window has a length (`window.span` above 0), as while a recording is
+  still being finished, nothing can be placed: the track is empty (no markers,
+  curve or `layer`) and keeps its height.
+
   `layer` is drawn inside the track, after the markers, for anything the app
   wants to pin to the timeline (its own notes, say). It is given `fraction`, the
   position of a video time in the current window, and `showTip` and `hideTip`,
@@ -189,6 +193,8 @@
 
 	const view = $derived(graphView(samples, own, metric, side, window, windowFraction));
 	const playheadPct = $derived(windowFraction(currentTimeS, window) * 100);
+	// With no length, every position is 0, so nothing can be placed yet.
+	const hasLength = $derived(window.span > 0);
 
 	// Our team's colour and the enemy's, whichever side of the map we played.
 	const ours = TINT['team-blue'];
@@ -224,11 +230,13 @@
 	// falls back to an assumed width rather than to no markers at all.
 	const trackWidth = $derived(bodyWidth || ASSUMED_TRACK_WIDTH_PX);
 	const clusters = $derived(
-		clusterMarkers(
-			markers,
-			(m) => windowFraction(m.videoTimeS, window) * trackWidth,
-			CLUSTER_PX
-		)
+		hasLength
+			? clusterMarkers(
+					markers,
+					(m) => windowFraction(m.videoTimeS, window) * trackWidth,
+					CLUSTER_PX
+				)
+			: []
 	);
 
 	const ruler = $derived.by(() => {
@@ -259,6 +267,11 @@
 	const hoveredKey = $derived(hovered && 'key' in hovered ? hovered.key : null);
 	let tooltipLeft = $state(0);
 	let scrollable = $state(false);
+
+	// A glyph or pin removed with the length raises no `mouseleave`.
+	$effect(() => {
+		if (!hasLength) hovered = null;
+	});
 
 	/**
 	 * Puts the tooltip over its glyph without letting it leave the timeline.
@@ -400,7 +413,7 @@
 				: undefined}
 			onpointermove={onscrub ? (e) => onscrub(e.currentTarget as HTMLElement, e.clientX) : undefined}
 		>
-			{#if view.kind === 'curve'}
+			{#if hasLength && view.kind === 'curve'}
 				<!-- `preserveAspectRatio: none` stretches the viewBox to whatever this
              ends up being, so no JS is involved in sizing it. -->
 				<!-- The slider has no key handler of its own: both apps bind the arrow
@@ -558,7 +571,9 @@
 				{/each}
 			</div>
 
-			{@render layer?.({ fraction, showTip, hideTip: hideTooltip })}
+			{#if hasLength}
+				{@render layer?.({ fraction, showTip, hideTip: hideTooltip })}
+			{/if}
 
 			<div
 				class="timeline-ruler absolute inset-x-0 bottom-0 h-7 border-t border-border/40 bg-top-left bg-no-repeat text-xs text-muted"

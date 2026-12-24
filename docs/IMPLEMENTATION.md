@@ -142,3 +142,14 @@ app gets it when its tag is bumped.
 - [x] The ruler's figures have the same room below them as between them and the strip's top
       line, and the first and last labels no longer touch the track's ends. The track keeps its
       height: the strip is 28 px instead of 24 px, taken from the graph.
+
+# U4 — Fixes from the visual review
+
+## U-06 No markers before the recording has a length
+
+After: U-05. Checked by: the gate.
+
+- [x] While `window.span` is 0 or less the track is drawn empty: no marker glyphs, no curve,
+      and the app's `layer` is not drawn.
+- [x] Once the window has a length, everything is drawn as before.
+- [x] The track keeps its height, and no prop or export changes.
