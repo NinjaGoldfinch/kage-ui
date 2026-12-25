@@ -16,10 +16,12 @@ export interface MarkerStyle {
     icon: IconKey;
     label: string;
     /**
-     * Whether the marker is ours: a kill, an assist, an objective we took. A
-     * death is the one that is not. Null is a kind this build has no entry for.
+     * Whose way the marker went: the marker's own `ours` when it gives one,
+     * otherwise the kind's answer, where every kind but a death is ours.
+     * `'unknown'` is a known kind whose owner the app cannot say. Null is a kind
+     * this build has no entry for.
      */
-    ours: boolean | null;
+    ours: boolean | 'unknown' | null;
 }
 export declare const MARKER_STYLE: Record<string, MarkerStyle>;
 /**
@@ -27,16 +29,18 @@ export declare const MARKER_STYLE: Record<string, MarkerStyle>;
  *
  * `kind` is free text and a newer build can write one this one has never
  * heard of; a marker that vanished would be worse than a muted dot.
+ *
+ * The marker's own `ours` replaces a known kind's, in a new object so the
+ * table is never written to.
  */
 export declare function markerStyle(marker: TimelineMarker): MarkerStyle;
 /**
  * The token a marker is tinted with.
  *
- * Ours is always `team-blue` and a death always `team-red`, whichever side of
- * the map we played, as the graph's two halves are. With no side known a known
- * kind is `text-2`, and the icon alone tells kinds apart, as it must anyway:
- * colour is never the only signal. A kind this build does not know is always
- * `muted`.
+ * What went our way is `team-blue` and what went the enemy's is `team-red`,
+ * whichever side of the map we played, as the graph's two halves are. With
+ * `ours` `'unknown'`, or no side known, a known kind is `text-2`, and the icon
+ * alone tells kinds apart. A kind this build does not know is always `muted`.
  */
 export declare function markerTint(style: MarkerStyle, side: Side | null): TintKey;
 export declare function multikillLabel(streak: unknown): string;

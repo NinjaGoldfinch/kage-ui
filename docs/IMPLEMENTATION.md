@@ -172,3 +172,10 @@ A changed look, so a minor version.
 - [x] With no length, the track is still empty.
 - [x] `dom` and `server` tests cover the above.
 - [x] `dist/` is rebuilt and committed.
+
+## U-08 A marker can say whose way it went
+
+After: U-07. Checked by: the gate.
+
+- [x] `TimelineMarker` takes an optional `ours`: true, false or `'unknown'`. It wins over the kind's own answer in `markerStyle`, so the glyph, the tooltip and an app's own use of `markerTint` all follow it.
+- [x] A marker without `ours` looks exactly as before.
