@@ -389,6 +389,23 @@ describe('the cluster tooltip', () => {
 		expect(left).toBeLessThanOrEqual(350);
 	});
 
+	it.each([
+		['start', 0],
+		['end', 600]
+	])('spans the track from edge to edge at the %s when as wide as the track', async (_, videoTimeS) => {
+		const el = render({ markers: [marker({ videoTimeS })] });
+		widen(el, 294);
+		const tooltip = await openTooltip(el, { width: 294 });
+		expect(Number.parseFloat(tooltip?.style.left ?? '0')).toBe(147);
+	});
+
+	it('stays centred on a glyph in the middle of the track', async () => {
+		const el = render({ markers: [marker({ videoTimeS: 300 })] });
+		widen(el, 400);
+		const tooltip = await openTooltip(el, { width: 100 });
+		expect(Number.parseFloat(tooltip?.style.left ?? '0')).toBe(200);
+	});
+
 	it('takes the pointer only when it actually overflows', async () => {
 		// It reaches the top of the track, so making it hoverable unconditionally
 		// would put a dead strip over the glyphs underneath.
@@ -683,6 +700,41 @@ describe("the layer's tooltip", () => {
 		pin.dispatchEvent(new MouseEvent('mouseleave'));
 		flushSync();
 		expect(tooltip.hidden).toBe(true);
+	});
+
+	it('shows a long unbroken note whole, scrolls when it overflows, and shares the track parent', async () => {
+		const unbroken = 'a'.repeat(120);
+		const says = `Watch ${unbroken} carefully`;
+		host = document.createElement('div');
+		document.body.append(host);
+		instance = mount(TippedTimeline, { target: host, props: { says } });
+		const pin = host.querySelector('.pin')!;
+		const tooltip = host.querySelector<HTMLElement>('.timeline-tooltip')!;
+		const body = track(host);
+		expect(tooltip.parentElement).toBe(body.parentElement);
+
+		resizeTo(body, 294);
+		flushSync();
+
+		const hoverPin = async (overflows: boolean) => {
+			pin.dispatchEvent(new MouseEvent('mouseenter'));
+			await Promise.resolve();
+			Object.defineProperty(tooltip, 'offsetWidth', { value: 294, configurable: true });
+			Object.defineProperty(tooltip, 'scrollHeight', {
+				value: overflows ? 400 : 80,
+				configurable: true
+			});
+			Object.defineProperty(tooltip, 'clientHeight', { value: 224, configurable: true });
+			pin.dispatchEvent(new MouseEvent('mouseenter'));
+			await Promise.resolve();
+		};
+
+		await hoverPin(false);
+		expect(tooltip.querySelector('.tip-text')?.textContent).toBe(`n1: ${says}`);
+		expect(tooltip.dataset.scrollable).toBe('false');
+
+		await hoverPin(true);
+		expect(tooltip.dataset.scrollable).toBe('true');
 	});
 });
 
