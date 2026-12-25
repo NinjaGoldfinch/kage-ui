@@ -50,6 +50,7 @@ export {
 	HIDDEN_KINDS,
 	markerStyle,
 	markerTint,
+	markerRowTint,
 	markerLabel,
 	multikillLabel,
 	isElder,

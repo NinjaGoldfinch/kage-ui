@@ -18,7 +18,8 @@ export type Side = 'blue' | 'red';
  * kind this build has no entry for, which stays `muted` whatever `ours` says.
  *
  * `takenBy` is the side that took it (for a building, the side that destroyed
- * it). It is read only by `markerLabel`, and only when `ours` is `'unknown'`.
+ * it). It is read by `markerLabel` and `markerRowTint`, and still only when
+ * `ours` is `'unknown'`.
  */
 export type TimelineMarker = {
 	kind: string;

@@ -531,15 +531,108 @@ describe('the cluster tooltip', () => {
 		expect(countEl.classList.contains('text-muted')).toBe(true);
 		expect(countEl.classList.contains('tabular-nums')).toBe(true);
 		expect(rows[0]!.querySelector('.marker-game-time')?.textContent).toBe('8:00–8:18');
-		expect(rows[0]!.querySelector('.marker-times')?.textContent).toContain('8:25–8:43');
+		expect(rows[0]!.querySelectorAll('.marker-times > span')).toHaveLength(1);
+		expect(rows[0]!.querySelector('.marker-times')?.textContent?.trim()).toBe('8:00–8:18');
 
 		expect(rows[1]!.textContent).toContain('Dragon');
 		expect(rows[1]!.querySelector('.row-count')).toBeNull();
 		expect(rows[1]!.querySelector('.marker-game-time')?.textContent).toBe('8:05');
-		expect(rows[1]!.querySelector('.marker-times')?.textContent).toContain('8:30');
+		expect(rows[1]!.querySelectorAll('.marker-times > span')).toHaveLength(1);
+		expect(rows[1]!.querySelector('.marker-times')?.textContent?.trim()).toBe('8:05');
 
 		glyph.click();
 		expect(seeks).toEqual([505]);
+	});
+
+	it('falls back to video time or range in tooltip rows when no event has a finite gameTimeS', async () => {
+		const el = render({
+			markers: [
+				{ kind: 'voidgrubs', videoTimeS: 505, ours: false },
+				{ kind: 'voidgrubs', videoTimeS: 514, ours: false },
+				{ kind: 'kill', videoTimeS: 510 },
+				{
+					kind: 'dragon',
+					videoTimeS: 512,
+					gameTimeS: 487,
+					ours: true
+				} as TimelineMarker & { gameTimeS: number },
+				{ kind: 'dragon', videoTimeS: 520, ours: true }
+			]
+		});
+		widen(el);
+
+		const tooltip = await openTooltip(el);
+		const rows = [...tooltip!.querySelectorAll('.tooltip-row')];
+		expect(rows).toHaveLength(3);
+		// Grouped row with no gameTimeS: video range only.
+		expect(rows[0]!.querySelector('.marker-game-time')).toBeNull();
+		expect(rows[0]!.querySelectorAll('.marker-times > span')).toHaveLength(1);
+		expect(rows[0]!.querySelector('.marker-times')?.textContent?.trim()).toBe('8:25–8:34');
+		// Single row with no gameTimeS: video time only.
+		expect(rows[1]!.querySelector('.marker-game-time')).toBeNull();
+		expect(rows[1]!.querySelectorAll('.marker-times > span')).toHaveLength(1);
+		expect(rows[1]!.querySelector('.marker-times')?.textContent?.trim()).toBe('8:30');
+		// Partly timed row: game clock of the timed event only.
+		expect(rows[2]!.querySelector('.marker-game-time')?.textContent).toBe('8:07');
+		expect(rows[2]!.querySelectorAll('.marker-times > span')).toHaveLength(1);
+		expect(rows[2]!.querySelector('.marker-times')?.textContent?.trim()).toBe('8:07');
+	});
+
+	it('colours unknown-owner tooltip rows by takenBy while keeping the glyph neutral', async () => {
+		for (const side of ['blue', 'red', null] as const) {
+			const el = render({
+				side,
+				markers: [
+					marker({ kind: 'dragon', videoTimeS: 60, ours: 'unknown', takenBy: 'blue' }),
+					marker({ kind: 'baron', videoTimeS: 61, ours: 'unknown', takenBy: 'red' }),
+					marker({ kind: 'herald', videoTimeS: 62, ours: 'unknown' })
+				]
+			});
+			widen(el);
+
+			const glyph = el.querySelector<HTMLElement>('.marker-glyph')!;
+			expect(glyph.style.getPropertyValue('--marker-tint'), String(side)).toBe(
+				'var(--color-text-2)'
+			);
+
+			const tooltip = await openTooltip(el);
+			const icons = [...tooltip!.querySelectorAll('.tooltip-row > span:first-child')].map((s) =>
+				s.getAttribute('style')
+			);
+			expect(icons).toHaveLength(3);
+			expect(icons[0], String(side)).toContain('var(--color-team-blue)');
+			expect(icons[1], String(side)).toContain('var(--color-team-red)');
+			expect(icons[2], String(side)).toContain('var(--color-text-2)');
+
+			await unmount(instance!, { outro: false });
+			instance = null;
+			el.remove();
+			host = null;
+		}
+	});
+
+	it('keeps a grouped row neutral when its events disagree on takenBy', async () => {
+		const el = render({
+			markers: [
+				marker({ kind: 'takedown', videoTimeS: 60, label: 'Skirmish', ours: 'unknown', takenBy: 'blue' }),
+				marker({ kind: 'takedown', videoTimeS: 61, label: 'Skirmish', ours: 'unknown', takenBy: 'red' }),
+				marker({ kind: 'takedown', videoTimeS: 65, label: 'Missing side', ours: 'unknown', takenBy: 'blue' }),
+				marker({ kind: 'takedown', videoTimeS: 66, label: 'Missing side', ours: 'unknown' })
+			]
+		});
+		widen(el);
+
+		const tooltip = await openTooltip(el);
+		const rows = [...tooltip!.querySelectorAll('.tooltip-row')];
+		expect(rows).toHaveLength(2);
+		expect(rows[0]!.querySelector('.row-count')?.textContent).toBe('×2');
+		expect(rows[0]!.querySelector('span:first-child')?.getAttribute('style')).toContain(
+			'var(--color-text-2)'
+		);
+		expect(rows[1]!.querySelector('.row-count')?.textContent).toBe('×2');
+		expect(rows[1]!.querySelector('span:first-child')?.getAttribute('style')).toContain(
+			'var(--color-text-2)'
+		);
 	});
 });
 

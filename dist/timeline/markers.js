@@ -45,6 +45,9 @@ export function markerStyle(marker) {
  * whichever side of the map we played, as the graph's two halves are. With
  * `ours` `'unknown'`, or no side known, a known kind is `text-2`, and the icon
  * alone tells kinds apart. A kind this build does not know is always `muted`.
+ *
+ * For list and tooltip rows, `markerRowTint` makes the one exception: an
+ * `'unknown'` marker with `takenBy` takes that map side's colour.
  */
 export function markerTint(style, side) {
     if (style.ours === null)
@@ -53,6 +56,25 @@ export function markerTint(style, side) {
     if (side === null || style.ours === 'unknown')
         return 'text-2';
     return style.ours ? 'team-blue' : 'team-red';
+}
+/**
+ * The token a marker's row is tinted with in a tooltip or an app's own event
+ * list.
+ *
+ * Here, and only here, the colour means the map's side: when `ours` resolves
+ * to `'unknown'` and `takenBy` is `'blue'` or `'red'`, the row gets `team-blue`
+ * or `team-red` to match the `"Blue side: …"` / `"Red side: …"` text, even
+ * when the viewer's `side` is null. Every other case stays `markerTint`.
+ */
+export function markerRowTint(marker, side) {
+    const style = markerStyle(marker);
+    if (style.ours === 'unknown') {
+        if (marker.takenBy === 'blue')
+            return 'team-blue';
+        if (marker.takenBy === 'red')
+            return 'team-red';
+    }
+    return markerTint(style, side);
 }
 /**
  * Only ever appended when the flag is explicitly true.

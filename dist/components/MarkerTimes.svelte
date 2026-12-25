@@ -13,6 +13,10 @@
   it is an optional `gameTimeS`, and the game clock is drawn only when it is a
   finite number. When `row` is given, each clock shows the range from its
   smallest to largest finite value (or one time when both match).
+
+  Both clocks are shown by default. With `oneClock`, only one clock is drawn:
+  the game clock when any event has a finite `gameTimeS`, or the video time
+  when none does.
 -->
 
 <script lang="ts">
@@ -23,10 +27,12 @@
 
 	const {
 		marker,
-		row
+		row,
+		oneClock = false
 	}: {
 		marker: TimedMarker;
 		row?: readonly TimedMarker[] | undefined;
+		oneClock?: boolean | undefined;
 	} = $props();
 
 	const markers = $derived(row && row.length > 0 ? row : [marker]);
@@ -44,5 +50,7 @@
 	{#if gameText !== ''}
 		<span class="marker-game-time text-text-2" title="Game clock">{gameText}</span>
 	{/if}
-	<span class="text-muted" title="Position in the recording">{videoText}</span>
+	{#if !oneClock || gameText === ''}
+		<span class="text-muted" title="Position in the recording">{videoText}</span>
+	{/if}
 </span>

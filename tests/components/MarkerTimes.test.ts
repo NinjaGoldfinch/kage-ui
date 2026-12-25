@@ -49,4 +49,65 @@ describe('MarkerTimes', () => {
 		expect(body).toContain('>8:00<');
 		expect(body).toContain('>8:25–8:43<');
 	});
+
+	describe('with oneClock', () => {
+		it('draws only the game clock when the marker has both', () => {
+			const { body } = render(MarkerTimes, {
+				props: { marker: { kind: 'kill', videoTimeS: 90, gameTimeS: 1470 }, oneClock: true }
+			});
+			expect(body).toContain('marker-game-time');
+			expect(body).toContain('24:30');
+			expect(body).not.toContain('Position in the recording');
+			expect(body).not.toContain('1:30');
+		});
+
+		it('falls back to the video time when there is no finite game clock', () => {
+			for (const extra of [{}, { gameTimeS: Number.NaN }]) {
+				const { body } = render(MarkerTimes, {
+					props: { marker: { kind: 'kill', videoTimeS: 90, ...extra }, oneClock: true }
+				});
+				expect(body).not.toContain('marker-game-time');
+				expect(body).toContain('Position in the recording');
+				expect(body).toContain('1:30');
+			}
+		});
+
+		it('draws only the game clock range for a grouped row', () => {
+			const row = [
+				{ kind: 'voidgrubs', videoTimeS: 505, gameTimeS: 480 },
+				{ kind: 'voidgrubs', videoTimeS: 514, gameTimeS: 489 },
+				{ kind: 'voidgrubs', videoTimeS: 523, gameTimeS: 498 }
+			];
+			const { body } = render(MarkerTimes, { props: { marker: row[0]!, row, oneClock: true } });
+			expect(body).toContain('marker-game-time');
+			expect(body).toContain('8:00–8:18');
+			expect(body).not.toContain('Position in the recording');
+			expect(body).not.toContain('8:25');
+		});
+
+		it('draws only the game range of the timed events in a partly timed row', () => {
+			const row = [
+				{ kind: 'voidgrubs', videoTimeS: 505, gameTimeS: 480 },
+				{ kind: 'voidgrubs', videoTimeS: 514 },
+				{ kind: 'voidgrubs', videoTimeS: 523, gameTimeS: 498 }
+			];
+			const { body } = render(MarkerTimes, { props: { marker: row[0]!, row, oneClock: true } });
+			expect(body).toContain('marker-game-time');
+			expect(body).toContain('>8:00–8:18<');
+			expect(body).not.toContain('Position in the recording');
+			expect(body).not.toContain('8:25');
+		});
+
+		it('falls back to the video time range for a grouped row with no game clock', () => {
+			const row = [
+				{ kind: 'voidgrubs', videoTimeS: 505 },
+				{ kind: 'voidgrubs', videoTimeS: 514, gameTimeS: Number.NaN },
+				{ kind: 'voidgrubs', videoTimeS: 523 }
+			];
+			const { body } = render(MarkerTimes, { props: { marker: row[0]!, row, oneClock: true } });
+			expect(body).not.toContain('marker-game-time');
+			expect(body).toContain('Position in the recording');
+			expect(body).toContain('>8:25–8:43<');
+		});
+	});
 });
