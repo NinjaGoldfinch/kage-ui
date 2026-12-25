@@ -45,12 +45,10 @@ export declare function markerStyle(marker: TimelineMarker): MarkerStyle;
 export declare function markerTint(style: MarkerStyle, side: Side | null): TintKey;
 export declare function multikillLabel(streak: unknown): string;
 /**
- * Elder is the one dragon type worth keeping.
+ * Whether `payload.dragon_type` names the Elder Dragon.
  *
- * The elemental drakes are interchangeable to somebody scrubbing a VOD: the
- * moment is "we took a dragon", and which one it was does not change what is
- * on screen. Elder is a different objective. It usually decides the game, and
- * it is a thing you would go looking for by name.
+ * Elder usually decides the game, so it keeps its own `"Elder Dragon"` name
+ * while the elemental drakes are named by element via `DRAGON_NAMES`.
  */
 export declare function isElder(payload: Readonly<Record<string, unknown>>): boolean;
 /**

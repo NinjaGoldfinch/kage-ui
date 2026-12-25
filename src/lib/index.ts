@@ -2,7 +2,13 @@
 export { PLAYER_FEATURES } from './features.js';
 export type { PlayerFeature, FeatureMark, PlayerFeatureMarks } from './features.js';
 export type { Side, TimelineMarker, AdvantageSample, OwnSample, ViewingWindow } from './timeline/types.js';
-export { formatTime, formatClock, formatSigned, formatSignedGold } from './timeline/format.js';
+export {
+	formatTime,
+	formatTimeRange,
+	formatClock,
+	formatSigned,
+	formatSignedGold
+} from './timeline/format.js';
 export {
 	LEAD_IN_S,
 	MIN_SKIP_S,
@@ -58,8 +64,11 @@ export {
 	markerRank,
 	clusterMarkers,
 	leadMarker,
+	groupMarkers,
+	clusterGlyph,
 	clusterCentre
 } from './timeline/clusters.js';
+export type { MarkerRow, ClusterGlyph } from './timeline/clusters.js';
 export { DEADBAND_S, nextMarker, isDeath } from './timeline/navigate.js';
 export { TINT } from './timeline/tints.js';
 export { default as Timeline } from './components/Timeline.svelte';

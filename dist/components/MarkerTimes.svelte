@@ -1,5 +1,6 @@
 <!--
-  The clocks an event has, in the order they are wanted.
+  The clocks an event (or a grouped row of repeated events) has, in the order
+  they are wanted.
 
   The game clock is the one people say out loud, "Baron at 24:30". The video
   time is where this file happens to keep the event, and it is the one that can
@@ -10,21 +11,38 @@
 
   A marker carries its video time. The game clock is the app's own number, so
   it is an optional `gameTimeS`, and the game clock is drawn only when it is a
-  finite number.
+  finite number. When `row` is given, each clock shows the range from its
+  smallest to largest finite value (or one time when both match).
 -->
 
 <script lang="ts">
-	import { formatTime } from '../timeline/format.js';
+	import { formatTimeRange } from '../timeline/format.js';
 	import type { TimelineMarker } from '../timeline/types.js';
 
-	const { marker }: { marker: TimelineMarker & { gameTimeS?: number } } = $props();
+	type TimedMarker = TimelineMarker & { gameTimeS?: number };
+
+	const {
+		marker,
+		row
+	}: {
+		marker: TimedMarker;
+		row?: readonly TimedMarker[] | undefined;
+	} = $props();
+
+	const markers = $derived(row && row.length > 0 ? row : [marker]);
+	const gameText = $derived(
+		formatTimeRange(
+			markers
+				.map((m) => m.gameTimeS)
+				.filter((t): t is number => typeof t === 'number' && Number.isFinite(t))
+		)
+	);
+	const videoText = $derived(formatTimeRange(markers.map((m) => m.videoTimeS)));
 </script>
 
 <span class="marker-times ml-auto flex shrink-0 gap-3 tabular-nums">
-	{#if typeof marker.gameTimeS === 'number' && Number.isFinite(marker.gameTimeS)}
-		<span class="marker-game-time text-text-2" title="Game clock"
-			>{formatTime(marker.gameTimeS)}</span
-		>
+	{#if gameText !== ''}
+		<span class="marker-game-time text-text-2" title="Game clock">{gameText}</span>
 	{/if}
-	<span class="text-muted" title="Position in the recording">{formatTime(marker.videoTimeS)}</span>
+	<span class="text-muted" title="Position in the recording">{videoText}</span>
 </span>

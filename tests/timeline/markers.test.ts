@@ -88,10 +88,8 @@ describe('markerLabel', () => {
 		});
 
 		it('keeps Elder apart from the elemental drakes', () => {
-			// The elementals are interchangeable to someone scrubbing a VOD. Elder
-			// usually decides the game and is a thing you go looking for by name.
 			expect(markerLabel(marker('dragon', { dragon_type: 'Elder' }))).toBe('Elder Dragon');
-			expect(markerLabel(marker('dragon', { dragon_type: 'Fire' }))).toBe('Dragon');
+			expect(markerLabel(marker('dragon', { dragon_type: 'Fire' }))).toBe('Infernal drake');
 			expect(markerLabel(marker('dragon', {}))).toBe('Dragon');
 		});
 
@@ -99,6 +97,104 @@ describe('markerLabel', () => {
 			expect(markerLabel(marker('dragon', { dragon_type: 'elder', stolen: true }))).toBe(
 				'Elder Dragon (stolen)'
 			);
+		});
+
+		it('names the six elemental drakes in any case and ignores unknown types', () => {
+			for (const [raw, want] of [
+				['fire', 'Infernal drake'],
+				['  FIRE ', 'Infernal drake'],
+				['Infernal', 'Infernal drake'],
+				['earth', 'Mountain drake'],
+				['MOUNTAIN', 'Mountain drake'],
+				['water', 'Ocean drake'],
+				['ocean', 'Ocean drake'],
+				['air', 'Cloud drake'],
+				['Cloud', 'Cloud drake'],
+				['hextech', 'Hextech drake'],
+				['Chemtech', 'Chemtech drake']
+			] as const) {
+				expect(markerLabel(marker('dragon', { dragon_type: raw })), raw).toBe(want);
+			}
+			expect(markerLabel(marker('dragon', { dragon_type: 'Elder' }))).toBe('Elder Dragon');
+			for (const odd of ['WATER_DRAGON', 'unknown', '', 'constructor', 42, null]) {
+				expect(markerLabel(marker('dragon', { dragon_type: odd })), String(odd)).toBe('Dragon');
+			}
+		});
+
+		it('prefixes objectives and buildings for the enemy or an unknown owner with takenBy', () => {
+			const objectives = [
+				['dragon', 'Dragon'],
+				['baron', 'Baron'],
+				['herald', 'Herald'],
+				['voidgrubs', 'Voidgrubs'],
+				['epic', 'Epic monster'],
+				['turret', 'Turret'],
+				['inhibitor', 'Inhibitor']
+			] as const;
+
+			for (const [kind, name] of objectives) {
+				expect(markerLabel({ ...marker(kind), ours: false }), kind).toBe(`Lost ${name}`);
+				expect(
+					markerLabel({ ...marker(kind), ours: false, takenBy: 'red' }),
+					`${kind} false+takenBy`
+				).toBe(`Lost ${name}`);
+				expect(
+					markerLabel({ ...marker(kind), ours: 'unknown', takenBy: 'red' }),
+					`${kind} unknown+red`
+				).toBe(`Red side: ${name}`);
+				expect(
+					markerLabel({ ...marker(kind), ours: 'unknown', takenBy: 'blue' }),
+					`${kind} unknown+blue`
+				).toBe(`Blue side: ${name}`);
+				expect(markerLabel({ ...marker(kind), ours: 'unknown' }), `${kind} unknown`).toBe(name);
+				expect(
+					markerLabel({
+						...marker(kind),
+						ours: 'unknown',
+						takenBy: 'purple' as unknown as 'blue'
+					}),
+					`${kind} invalid takenBy`
+				).toBe(name);
+				expect(markerLabel({ ...marker(kind), ours: true, takenBy: 'blue' }), `${kind} true`).toBe(
+					name
+				);
+				expect(markerLabel({ ...marker(kind), takenBy: 'red' }), `${kind} omitted`).toBe(name);
+			}
+		});
+
+		it('leaves kills, deaths, assists and takedowns unprefixed and combines prefix with stolen and own label', () => {
+			expect(markerLabel({ ...marker('kill', { victim: 'Zed' }), ours: false })).toBe('Killed Zed');
+			expect(markerLabel({ ...marker('death', { killer: 'Darius' }), ours: false })).toBe(
+				'Killed by Darius'
+			);
+			expect(
+				markerLabel({ ...marker('assist', { killer: 'Lux', victim: 'Zed' }), ours: false })
+			).toBe('Lux killed Zed');
+			expect(markerLabel({ ...marker('takedown'), ours: false })).toBe('Takedown');
+			expect(
+				markerLabel({ ...marker('takedown'), ours: 'unknown', takenBy: 'blue' })
+			).toBe('Takedown');
+
+			expect(
+				markerLabel({
+					...marker('dragon', { dragon_type: 'water', stolen: true }),
+					ours: false
+				})
+			).toBe('Lost Ocean drake (stolen)');
+			expect(
+				markerLabel({
+					...marker('baron', { stolen: true }),
+					ours: 'unknown',
+					takenBy: 'blue'
+				})
+			).toBe('Blue side: Baron (stolen)');
+			expect(
+				markerLabel({
+					...marker('dragon', { dragon_type: 'fire' }),
+					ours: false,
+					label: 'Custom drake'
+				})
+			).toBe('Custom drake');
 		});
 	});
 

@@ -240,3 +240,36 @@ the apps.
 - [x] No existing prop, export or look changes.
 - [x] `dist/` is rebuilt and committed.
 
+# U6 — Reading a crowded moment
+
+## U-12 Repeated events are one row, and a marker takes the colour of who got more
+
+After: U-11. Checked by: the gate, and a render at 360 px and a desktop width in the review.
+A changed look, so a minor version.
+
+- [x] Within one cluster, events with the same `markerLabel` and the same owner
+      (`markerStyle(...).ours`) collapse via `groupMarkers` into one tooltip row placed where
+      the first appeared, with a muted `×N` count when more than one and each clock in
+      `MarkerTimes` shown as a first-to-last range (`formatTimeRange`).
+- [x] The glyph's accessible name lists the same grouped rows with their counts and video
+      time ranges.
+- [x] `clusterGlyph` counts events with `ours` true against `ours` false (one each, ignoring
+      `'unknown'` and unrecognised kinds): a majority gives `team-blue` or `team-red` with the
+      highest-priority icon of that majority, an even split gives `text-2` with today's lead
+      icon, and neither side counted or `side === null` stays as now.
+- [x] The badge number stays the cluster's total; position, clustering and what a press seeks
+      to do not change.
+- [x] `markerLabel` prefixes objectives and buildings (`dragon`, `baron`, `herald`,
+      `voidgrubs`, `epic`, `turret`, `inhibitor`) with `'Lost '` when `ours` is false, and
+      with `'Blue side: '` or `'Red side: '` from `TimelineMarker.takenBy` when `ours` is
+      `'unknown'`. Kills, deaths, assists, takedowns and an own `label` are unchanged.
+- [x] `markerLabel` names elemental dragons from `payload.dragon_type` (`fire`/`infernal`,
+      `earth`/`mountain`, `water`/`ocean`, `air`/`cloud`, `hextech`, `chemtech`, any case),
+      keeps Elder Dragon and `' (stolen)'`, and leaves unrecognised or missing types as
+      `'Dragon'`.
+- [x] `groupMarkers`, `clusterGlyph`, `formatTimeRange` (plus `MarkerRow` and `ClusterGlyph`)
+      are exported from `src/lib/index.ts`; `leadMarker`, `markerTint` and every existing
+      export keep their signatures, and `MarkerTimes` adds only an optional `row` prop.
+- [x] `dom` and `server` tests cover the above.
+- [x] `dist/` is rebuilt and committed.
+
