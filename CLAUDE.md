@@ -68,6 +68,10 @@ runs, and must show something useful with scripts off. So nothing touches `windo
 **No app knowledge.** Nothing here imports Tauri, SvelteKit (`$app/*`, `$env/*`), a store,
 a fetch, or an app's row types. A component takes plain data and calls back through props.
 Each app maps its own rows to the types in `src/lib/timeline/types.ts`.
+`src/lib/features.ts` names the player page's features and nothing here says which app has
+one. Each app writes its marks with `satisfies PlayerFeatureMarks`. A feature is listed
+when either app could have it, which is the one exception to not putting here what only one
+app uses. No component reads the list or the marks at run time.
 
 **Colours only from tokens.** A colour is a `ninja-design` token by its Tailwind name or a
 `var(--color-…)` written out in full, never built from a string at run time: Tailwind emits
@@ -92,7 +96,9 @@ track the two apps: Svelte, Vite and TypeScript match `kage-api`'s `web/package.
 
 The owner tags `vMAJOR.MINOR.PATCH` on main and bumps the tag in each app by hand. Until
 1.0: a changed prop, a removed export or a changed look is a minor version; an addition or
-a fix is a patch. A task does not change the version in `package.json`.
+a fix is a patch, with one exception — a new, renamed or removed id in `PLAYER_FEATURES` is
+also a minor version, because each app must then change its marks. A task does not change
+the version in `package.json`.
 
 ## Commits and pull requests
 

@@ -210,3 +210,33 @@ After: U-09. Checked by: the gate, and a render at 360 px in the review.
 - [x] No prop or export changes.
 - [x] `dom` and `server` tests cover the above.
 - [x] `dist/` is rebuilt and committed.
+
+# U5 — Keeping the two apps level
+
+## U-11 One list of the player's features
+
+After: U-10. Checked by: the gate.
+
+The package names the features of the player page, and each app says which it has. A new name
+fails an app's type check until that app has marked it. The names are here; the marks are in
+the apps.
+
+- [x] `src/lib/features.ts` exports `PLAYER_FEATURES`, a constant object from a feature's id to
+      one plain line saying what it does: `timeline`, `event-dots`, `event-list`,
+      `event-filter`, `event-bursts`, `event-jumps`, `key-help`, `scoreboard`,
+      `playback-speed`, `hiding-controls`, `opens-at-game`, `volume-memory`, `loading-sign`,
+      `link-to-moment`, `theatre-mode`, `timed-notes` and `audio-tracks`.
+- [x] It exports the types `PlayerFeature` (an id), `FeatureMark`
+      (`'on' | 'not built' | { off: string }`, where the string is the reason) and
+      `PlayerFeatureMarks`, which needs a mark for every id and takes no other.
+- [x] `src/lib/index.ts` exports all four. No component reads them, and nothing here says
+      which app has a feature.
+- [x] A type test, run by the gate, shows that a full set of marks passes and that a missing
+      id, an unknown id and an `off` without a reason each fail.
+- [x] `README.md` says how an app writes its marks (`satisfies PlayerFeatureMarks`), that a
+      feature is listed when either app could have it, and that marks are not read at run time.
+- [x] `CLAUDE.md` says the same under "No app knowledge", and says under "Releases" that a
+      new, renamed or removed id is a minor version, because each app must then change its marks.
+- [x] No existing prop, export or look changes.
+- [x] `dist/` is rebuilt and committed.
+

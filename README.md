@@ -27,6 +27,31 @@ The app needs Svelte 5 and Tailwind 4 (peer dependencies). In its entry styleshe
 Adjust the `@source` path to where the stylesheet sits. Load IBM Plex Sans and IBM Plex
 Mono (400 and 500) as `ninja-design`'s README says.
 
+## Mark the player's features
+
+`kage-ui` names the features of the player page in `PLAYER_FEATURES`, and each app keeps
+its own marks. A feature is listed here when either app could have it. Each app writes one
+object literal ending in `satisfies PlayerFeatureMarks`, without spreading another object
+into it, so that a missing or unknown id fails its type check. The three kinds of mark are
+`'on'`, `'not built'` and `{ off: 'reason' }`.
+
+Marks are not read at run time: they are a record for people and the type checker, not a
+switch.
+
+Example (the remaining ids from `PLAYER_FEATURES` are elided):
+
+```ts
+import type { PlayerFeatureMarks } from 'kage-ui';
+
+export const PLAYER_MARKS = {
+	timeline: 'on',
+	'event-dots': 'on',
+	'event-list': 'not built',
+	'event-filter': { off: 'Only one event kind is shown here' }
+	// ...mark every remaining id in PLAYER_FEATURES
+} satisfies PlayerFeatureMarks;
+```
+
 ## Change it
 
 ```sh
