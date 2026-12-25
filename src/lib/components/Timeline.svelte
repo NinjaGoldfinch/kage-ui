@@ -331,9 +331,9 @@
 	 * the window scrollable. Clamping needs the rendered width, so it cannot be
 	 * expressed in CSS.
 	 *
-	 * A tooltip wider than the timeline is pinned to the left rather than
-	 * centred (`max` before `min`), because the start of a marker list is the
-	 * part worth reading.
+	 * The CSS caps the box at the timeline's width, so a box as wide as the
+	 * timeline lands flush at both ends, and `max` before `min` only settles
+	 * rounding.
 	 */
 	function placeTooltip(percent: number) {
 		const width = body?.clientWidth ?? 0;
@@ -706,7 +706,9 @@
 
 		<!--
       Payload strings carry other players' names, which interpolation
-      escapes. Capped in height: a dense teamfight clusters into a list long
+      escapes. Capped at the smaller of 22rem and the timeline's width so it
+      never sticks out of the card, and longer text wraps, mid-word if it must.
+      Capped in height: a dense teamfight clusters into a list long
       enough to run off the top of the window, and past the cap it scrolls,
       since every marker in a cluster is one the user asked about by hovering
       it. Transparent to the pointer unless it overflows (`data-scrollable`),
@@ -716,7 +718,7 @@
     -->
 		<!-- svelte-ignore a11y_no_static_element_interactions: the tooltip only keeps itself open while the pointer is over it, which is not an action -->
 		<div
-			class="timeline-tooltip absolute bottom-[calc(100%-0.125rem)] z-10 flex max-h-56 w-max max-w-88 -translate-x-1/2 flex-col gap-1 overflow-y-auto rounded border border-border bg-bg/95 px-2 py-1 text-xs whitespace-nowrap shadow-lg data-[scrollable=false]:pointer-events-none"
+			class="timeline-tooltip absolute bottom-[calc(100%-0.125rem)] z-10 flex max-h-56 w-max max-w-[min(--spacing(88),100%)] -translate-x-1/2 flex-col gap-1 overflow-y-auto rounded border border-border bg-bg/95 px-2 py-1 text-xs whitespace-normal wrap-anywhere shadow-lg data-[scrollable=false]:pointer-events-none"
 			bind:this={tooltip}
 			hidden={hovered === null}
 			data-scrollable={scrollable}

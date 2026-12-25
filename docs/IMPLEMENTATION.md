@@ -197,3 +197,16 @@ A changed look, so a minor version.
 - [x] No prop or export changes.
 - [x] `dom` and `server` tests cover the above.
 - [x] `dist/` is rebuilt and committed.
+
+## U-10 A long note's tooltip does not scroll the page sideways
+
+After: U-09. Checked by: the gate, and a render at 360 px in the review.
+
+- [x] The tooltip is never wider than the timeline it belongs to, and never wider than it can
+      be now.
+- [x] Text too long for that width wraps, including a long word with no spaces, and nothing
+      is cut off. A tooltip that then grows too tall scrolls, as a long marker list does now.
+- [x] A tooltip whose text already fits looks as it does now, and is placed as now.
+- [x] No prop or export changes.
+- [x] `dom` and `server` tests cover the above.
+- [x] `dist/` is rebuilt and committed.

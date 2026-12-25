@@ -1,3 +1,5 @@
+import { compile } from '@tailwindcss/node';
+import { join } from 'node:path';
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
@@ -517,4 +519,28 @@ describe('a window with no length', () => {
 			});
 		}
 	}
+});
+
+describe("the tooltip's width", () => {
+	const ROOT = join(import.meta.dirname, '../..');
+
+	it('caps at the timeline width and wraps unbroken text with Tailwind utilities that compile', async () => {
+		const { body } = render(Timeline, { props: props() });
+		const classes = body.match(/class="([^"]*timeline-tooltip[^"]*)"/)![1]!.split(/\s+/);
+
+		expect(classes).toContain('w-max');
+		expect(classes).toContain('max-w-[min(--spacing(88),100%)]');
+		expect(classes).toContain('whitespace-normal');
+		expect(classes).toContain('wrap-anywhere');
+		expect(classes).not.toContain('whitespace-nowrap');
+		expect(classes).not.toContain('max-w-88');
+
+		const compiler = await compile('@import "tailwindcss"; @import "ninja-design/theme.css";', {
+			base: ROOT,
+			onDependency: () => {}
+		});
+		const css = compiler.build(classes);
+		expect(css).toContain('max-width: min(calc(var(--spacing) * 88), 100%)');
+		expect(css).toContain('overflow-wrap: anywhere');
+	});
 });
