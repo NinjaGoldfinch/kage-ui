@@ -328,6 +328,35 @@ describe('the head at phone width', () => {
 	});
 });
 
+describe('the picker before it is measured', () => {
+	const hrefs = (m: string) => `?metric=${m}`;
+	const headOf = (body: string) =>
+		body.slice(body.indexOf('timeline-head'), body.indexOf('timeline-body'));
+
+	it.each([
+		['links', { metricHref: hrefs }],
+		['links, with onmetric too', { metricHref: hrefs, onmetric: () => {} }],
+		['radio buttons', { onmetric: () => {} }]
+	])('is the row, as %s, with no Select and no measuring copy', (_, extra) => {
+		const { body } = render(Timeline, { props: props({ own, ...extra }) });
+		const head = headOf(body);
+		expect(count(body, 'timeline-metric')).toBe(1);
+		expect(body).not.toContain('<select');
+		expect(body).not.toContain('timeline-picker-copy');
+		for (const label of ['Gold', 'Kills', 'CS', 'Your gold', 'Your CS', 'Your level', 'Off']) {
+			const item = new RegExp(`<(a|button)\\b[^>]*>${label}</\\1>`, 'g');
+			expect([...head.matchAll(item)], label).toHaveLength(1);
+		}
+		// The row's links are the only links in the head.
+		expect([...head.matchAll(/<a\b/g)]).toHaveLength('metricHref' in extra ? 7 : 0);
+		if ('metricHref' in extra) {
+			for (const m of ['gold', 'kills', 'cs', 'my-gold', 'my-cs', 'my-level', 'none']) {
+				expect(head).toContain(`href="?metric=${m}"`);
+			}
+		}
+	});
+});
+
 describe('the ruler by width', () => {
 	const live = { start: 0, end: 2067, span: 2067 };
 
