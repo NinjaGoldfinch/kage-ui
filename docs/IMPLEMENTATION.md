@@ -179,3 +179,21 @@ After: U-07. Checked by: the gate.
 
 - [x] `TimelineMarker` takes an optional `ours`: true, false or `'unknown'`. It wins over the kind's own answer in `markerStyle`, so the glyph, the tooltip and an app's own use of `markerTint` all follow it.
 - [x] A marker without `ours` looks exactly as before.
+
+## U-09 The metric picker on one row on a phone
+
+After: U-08. Checked by: the gate, and a render at 360 px and a desktop width in the review.
+A changed look, so a minor version.
+
+- [x] When the card is too narrow for the offered metrics on one row, the picker is the
+      package's `Select`, labelled "Metric", with the same choices; an unavailable metric is a
+      disabled option. When there is room, the picker is as it was.
+- [x] The width is measured from what the offered metrics need, so four metrics can keep the
+      row where seven would not.
+- [x] Choosing an option does what pressing the item does: `onmetric` is called when given;
+      with `metricHref` alone, the link is followed by a click an app's router can take.
+- [x] The server draws the row, as links with `metricHref`, and reads no browser global or
+      size. The swap happens only once the width is measured, and does not flicker.
+- [x] No prop or export changes.
+- [x] `dom` and `server` tests cover the above.
+- [x] `dist/` is rebuilt and committed.

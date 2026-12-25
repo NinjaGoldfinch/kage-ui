@@ -740,3 +740,234 @@ describe('a window with no length', () => {
 		expect(tooltip.hidden).toBe(true);
 	});
 });
+
+describe('the picker on a narrow card', () => {
+	const teamRows = [
+		sample({ videoTimeS: 0, gold: -1000, kills: 0, cs: 0 }),
+		sample({ videoTimeS: 600, gold: 2000, kills: 3, cs: 10 })
+	];
+	const ownRows: OwnSample[] = [
+		{ videoTimeS: 0, gold: 500, cs: 0, level: 1 },
+		{ videoTimeS: 600, gold: 9000, cs: 100, level: 12 }
+	];
+	const SEVEN = ['Gold', 'Kills', 'CS', 'Your gold', 'Your CS', 'Your level', 'Off'];
+	const href = (m: MetricKey) => `?metric=${m}`;
+
+	function renderPicker(over: Partial<Props> = {}, parent: HTMLElement = document.body) {
+		host = document.createElement('div');
+		parent.append(host);
+		const props = reactive({
+			markers: [],
+			samples: teamRows,
+			own: ownRows,
+			side: 'blue' as Side | null,
+			metric: 'gold' as MetricKey,
+			window: viewingWindow(0, 600, 600),
+			currentTimeS: 0,
+			...over
+		} as Props & Record<string, unknown>);
+		instance = mount(Timeline, { target: host, props });
+		flushSync();
+		return { el: host, props };
+	}
+
+	/** The head's width first, as the copy is only drawn once it is known. */
+	function measure(el: HTMLElement, head: number, copy: number) {
+		resizeTo(el.querySelector('.timeline-head')!, head);
+		flushSync();
+		resizeTo(el.querySelector('.timeline-picker-copy')!, copy);
+		flushSync();
+	}
+
+	const selectOf = (el: HTMLElement) => el.querySelector<HTMLSelectElement>('.timeline-metric select');
+	const labels = (nodes: Iterable<Element>) => [...nodes].map((n) => n.textContent);
+
+	/** As a person does it: on a focused select, which Svelte treats differently. */
+	function pick(el: HTMLElement, value: MetricKey) {
+		const select = selectOf(el)!;
+		select.focus();
+		select.value = value;
+		select.dispatchEvent(new Event('change', { bubbles: true }));
+		flushSync();
+	}
+
+	function narrowPicker(over: Partial<Props> = {}, parent?: HTMLElement) {
+		const rendered = renderPicker(over, parent);
+		measure(rendered.el, 294, 500);
+		return rendered;
+	}
+
+	it('is the row until something is measured', () => {
+		const { el } = renderPicker({ onmetric: () => {} });
+		expect(selectOf(el)).toBeNull();
+		expect(items(el)).toHaveLength(7);
+		expect(el.querySelector('.timeline-picker-copy')).toBeNull();
+	});
+
+	it.each([
+		['equal widths', 294, true],
+		['one pixel to spare', 295, false]
+	])('at %s is a Select: %s px, %s', (_, head, isSelect) => {
+		const { el } = renderPicker({ onmetric: () => {} });
+		measure(el, head, 294);
+		expect(selectOf(el) !== null).toBe(isSelect);
+		expect(el.querySelector('[role="radiogroup"]') === null).toBe(isSelect);
+		expect(el.querySelectorAll('.timeline-metric')).toHaveLength(1);
+	});
+
+	it('is decided by what the offered metrics need', () => {
+		// jsdom has no layout, so the copy is given a width per item.
+		const perItem = 70;
+		for (const [own, isSelect] of [
+			[ownRows, true],
+			[[], false]
+		] as const) {
+			const { el } = renderPicker({ own, onmetric: () => {} });
+			resizeTo(el.querySelector('.timeline-head')!, 400);
+			flushSync();
+			const count = el.querySelector('.timeline-picker-copy')!.children.length;
+			expect(count).toBe(isSelect ? 7 : 4);
+			measure(el, 400, count * perItem);
+			expect(selectOf(el) !== null).toBe(isSelect);
+			void unmount(instance!, { outro: false });
+			instance = null;
+			el.remove();
+		}
+	});
+
+	it('stays put while nothing changes, and goes back to the row with room', () => {
+		const { el } = narrowPicker({ onmetric: () => {} });
+		const select = selectOf(el);
+		measure(el, 294, 500);
+		expect(selectOf(el)).toBe(select);
+		measure(el, 800, 500);
+		expect(selectOf(el)).toBeNull();
+		expect(items(el)).toHaveLength(7);
+	});
+
+	it('offers the same choices, labelled, with the unavailable ones disabled', () => {
+		const { el } = renderPicker({ side: null, metric: 'my-gold', onmetric: () => {} });
+		const row = items(el);
+		measure(el, 294, 500);
+		const select = selectOf(el)!;
+		expect(select.getAttribute('aria-label')).toBe('Metric');
+		expect(labels(select.options)).toEqual(SEVEN);
+		expect(labels(select.options)).toEqual(labels(row));
+		expect(labels([...select.options].filter((o) => o.disabled))).toEqual(['Gold', 'Kills', 'CS']);
+		expect(select.value).toBe('my-gold');
+		// The copy is not a second picker.
+		const copy = el.querySelector('.timeline-picker-copy')!;
+		expect(copy.closest('.timeline-metric')).toBeNull();
+		expect(copy.closest('[aria-hidden="true"]')).not.toBeNull();
+		expect(copy.querySelector('a, button, [role]')).toBeNull();
+	});
+
+	it('is hidden when there is no data', () => {
+		const { el } = narrowPicker({ samples: [], own: [], onmetric: () => {} });
+		expect(picker(el)?.hidden).toBe(true);
+	});
+
+	it('reports a choice, and shows it once the app takes it', () => {
+		const onmetric = vi.fn();
+		const { el, props } = narrowPicker({ onmetric: () => {} });
+		props.onmetric = (m: MetricKey) => {
+			onmetric(m);
+			props.metric = m;
+		};
+		flushSync();
+		pick(el, 'cs');
+		expect(onmetric).toHaveBeenCalledExactlyOnceWith('cs');
+		expect(selectOf(el)!.value).toBe('cs');
+	});
+
+	it('shows the old metric when the app refuses, also after the metrics change', async () => {
+		const onmetric = vi.fn();
+		const { el, props } = narrowPicker({ onmetric });
+		pick(el, 'cs');
+		expect(onmetric).toHaveBeenCalledExactlyOnceWith('cs');
+		expect(selectOf(el)!.value).toBe('gold');
+
+		props.own = [];
+		flushSync();
+		// Svelte's `MutationObserver` for the options.
+		await Promise.resolve();
+		expect(selectOf(el)!.options).toHaveLength(4);
+		expect(selectOf(el)!.value).toBe('gold');
+	});
+
+	it('is left right by a callback that throws', () => {
+		const thrown: unknown[] = [];
+		const catcher = (e: ErrorEvent) => {
+			thrown.push(e.error);
+			e.preventDefault();
+		};
+		globalThis.addEventListener('error', catcher);
+		try {
+			const { el, props } = narrowPicker({
+				onmetric: () => {
+					throw new Error('no');
+				}
+			});
+			pick(el, 'cs');
+			expect(thrown).toHaveLength(1);
+			expect(selectOf(el)!.value).toBe('gold');
+			props.metric = 'kills';
+			flushSync();
+			expect(selectOf(el)!.value).toBe('kills');
+		} finally {
+			globalThis.removeEventListener('error', catcher);
+		}
+	});
+
+	/** Every click that reaches the top, with navigation stopped. */
+	function clicksDuring(act: () => void) {
+		const clicks: { target: EventTarget | null; cancelable: boolean; connected: boolean }[] = [];
+		const catcher = (e: Event) => {
+			const target = e.target as Node;
+			clicks.push({ target, cancelable: e.cancelable, connected: target.isConnected });
+			e.preventDefault();
+		};
+		globalThis.addEventListener('click', catcher);
+		try {
+			act();
+		} finally {
+			globalThis.removeEventListener('click', catcher);
+		}
+		return clicks;
+	}
+
+	it('follows the link by a click, with metricHref alone', () => {
+		const { el } = narrowPicker({ metricHref: href });
+		const clicks = clicksDuring(() => pick(el, 'cs'));
+		expect(clicks).toHaveLength(1);
+		const link = clicks[0]!.target as HTMLAnchorElement;
+		expect(link.getAttribute('href')).toBe('?metric=cs');
+		expect(clicks[0]).toMatchObject({ cancelable: true, connected: true });
+		expect(link.closest('.timeline-metric')).toBeNull();
+		expect(selectOf(el)!.value).toBe('gold');
+	});
+
+	it('calls onmetric and follows no link, with both', () => {
+		const onmetric = vi.fn();
+		const { el } = narrowPicker({ onmetric, metricHref: href });
+		const clicks = clicksDuring(() => pick(el, 'cs'));
+		expect(onmetric).toHaveBeenCalledExactlyOnceWith('cs');
+		expect(clicks).toHaveLength(0);
+		expect(el.querySelector('.timeline-head a')).toBeNull();
+	});
+
+	it('is right after a form reset once the app next changes the metric', () => {
+		const form = document.createElement('form');
+		document.body.append(form);
+		try {
+			const { el, props } = narrowPicker({ onmetric: () => {} }, form);
+			form.reset();
+			flushSync();
+			props.metric = 'kills';
+			flushSync();
+			expect(selectOf(el)!.value).toBe('kills');
+		} finally {
+			form.remove();
+		}
+	});
+});

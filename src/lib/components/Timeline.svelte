@@ -21,6 +21,14 @@
   **The metric picker works without script** when `metricHref` is given: it is
   a row of links, and with `onmetric` as well a plain click is intercepted.
 
+  **The picker keeps to one line.** When the card's head is too narrow for the
+  offered metrics on one row, it is a `Select` instead. The width is measured,
+  in the browser only: the server draws the row, and so it stays without
+  script. What is measured is a copy of the items at the package's own item
+  size, so an app that makes the items smaller with its own CSS gets the
+  `Select` a little sooner than it needs. In either form the picker has the
+  class `timeline-metric`, which is how apps find it.
+
   With `onseek`, the graph is a `role="slider"` with a value text, for screen
   readers. It has no key handler of its own: both apps bind the arrow keys on
   the document, and a second handler would step twice.
@@ -93,6 +101,7 @@
 	import { windowFraction } from '../timeline/window.js';
 	import MarkerTimes from './MarkerTimes.svelte';
 	import ReviewIcon from './ReviewIcon.svelte';
+	import Select from './Select.svelte';
 
 	interface Props {
 		markers: readonly TimelineMarker[];
@@ -189,6 +198,36 @@
 	function isDisabled(m: MetricKey): boolean {
 		if (view.disabled.includes(m)) return true;
 		return m === 'none' && offered.every((o) => o === 'none' || view.disabled.includes(o));
+	}
+
+	// Both 0 until measured, and on the server always, so the row is drawn.
+	let headWidth = $state(0);
+	let rowWidth = $state(0);
+	// `>=`, not `>`: `clientWidth` is rounded to a whole number. At a 360 px page
+	// the head is 294 px while four metrics need 294.08 px, which rounds to 294
+	// although the row wraps. Rounding keeps order, so a strictly smaller figure
+	// always fits.
+	const narrow = $derived(headWidth > 0 && rowWidth >= headWidth);
+	let link = $state<HTMLAnchorElement>();
+
+	// Raised for each choice, so that the `Select`'s binding reads `metric` again.
+	let choices = $state(0);
+
+	function choose(select: HTMLSelectElement) {
+		const chosen = select.value as MetricKey;
+		choices += 1;
+		// The app last, so a callback that throws leaves nothing behind.
+		if (onmetric) onmetric(chosen);
+		else if (metricHref && link) {
+			link.href = metricHref(chosen);
+			link.click();
+		}
+	}
+
+	/** What the `Select` shows: always the app's `metric`. */
+	function shownMetric(): MetricKey {
+		void choices;
+		return metric;
 	}
 
 	/** A plain primary click is the app's; Ctrl, Meta, Shift, Alt and other buttons keep the browser's. */
@@ -335,7 +374,10 @@
 	class="vod-timeline card relative mt-4 p-4"
 	style="--tl-ours:{ours}; --tl-theirs:{theirs}; --tl-own:{ownTint}"
 >
-	<div class="timeline-head mb-3 flex flex-wrap items-start justify-between gap-4">
+	<div
+		class="timeline-head mb-3 flex flex-wrap items-start justify-between gap-4"
+		bind:clientWidth={headWidth}
+	>
 		<div class="flex min-h-7 min-w-0 flex-1 basis-64 flex-col justify-center">
 			{#if view.kind === 'curve'}
 				<p class="timeline-figures m-0 flex flex-wrap items-baseline gap-x-3 text-sm tabular-nums">
@@ -352,7 +394,49 @@
 			{/if}
 		</div>
 		{#if onmetric || metricHref}
-			{#if metricHref}
+			{#if headWidth > 0}
+				<!-- The items on one row, never seen, to measure what they need. It is
+             drawn whichever picker is, so the measurement does not depend on the
+             choice between them, and clipped so it cannot widen the page. -->
+				<div class="invisible absolute size-0 overflow-hidden" aria-hidden="true">
+					<div
+						class="timeline-picker-copy segmented w-max flex-nowrap"
+						bind:clientWidth={rowWidth}
+					>
+						{#each offered as m (m)}
+							<span class="btn h-7 px-3 font-normal">{PICKER_LABEL[m]}</span>
+						{/each}
+					</div>
+				</div>
+			{/if}
+			{#if narrow}
+				<!-- `basis-full`: the `Select` and a one-row picker are both 32 px high,
+             and each takes a line of its own at the threshold, so the swap cannot
+             add or remove a scrollbar and then flicker back. -->
+				<div
+					class="timeline-metric flex max-w-full shrink-0 basis-full"
+					hidden={view.picker === 'hidden'}
+				>
+					<!-- The setter does nothing, and must: in a browser Svelte's update can
+               run between the binding's own `change` listener and `onchange`, so a
+               setter that changed state could put the old value back before
+               `choose` reads it. jsdom does not show this. -->
+					<Select
+						aria-label="Metric"
+						bind:value={shownMetric, () => {}}
+						onchange={(e) => choose(e.currentTarget)}
+					>
+						{#each offered as m (m)}
+							<option value={m} disabled={isDisabled(m)}>{PICKER_LABEL[m]}</option>
+						{/each}
+					</Select>
+				</div>
+				{#if metricHref && !onmetric}
+					<!-- What a choice clicks. It is in the page, not made on the fly, so
+               the click bubbles to an app's router. -->
+					<a bind:this={link} href={metricHref(metric)} hidden aria-hidden="true" tabindex="-1"></a>
+				{/if}
+			{:else if metricHref}
 				<nav
 					class="timeline-metric segmented max-w-full shrink-0 flex-wrap"
 					aria-label="Metric"
