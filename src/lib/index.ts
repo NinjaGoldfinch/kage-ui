@@ -1,4 +1,6 @@
-// The package's one entry: every timeline module, by name.
+// The package's one entry: every exported module, by name.
+export { PLAYER_FEATURES } from './features.js';
+export type { PlayerFeature, FeatureMark, PlayerFeatureMarks } from './features.js';
 export type { Side, TimelineMarker, AdvantageSample, OwnSample, ViewingWindow } from './timeline/types.js';
 export { formatTime, formatClock, formatSigned, formatSignedGold } from './timeline/format.js';
 export {
