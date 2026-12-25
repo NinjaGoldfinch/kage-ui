@@ -1,6 +1,6 @@
 {
   "name": "kage-ui",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Kage's shared Svelte components, the pure logic behind them and Kage's Tailwind utilities",
   "license": "MIT",
   "type": "module",
