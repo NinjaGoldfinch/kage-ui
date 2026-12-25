@@ -544,3 +544,38 @@ describe("the tooltip's width", () => {
 		expect(css).toContain('overflow-wrap: anywhere');
 	});
 });
+
+describe('grouped cluster glyphs and accessible names', () => {
+	const crowded: TimelineMarker[] = [
+		{ kind: 'voidgrubs', videoTimeS: 505, ours: false },
+		{ kind: 'dragon', videoTimeS: 510, ours: true },
+		{ kind: 'voidgrubs', videoTimeS: 514, ours: false },
+		{ kind: 'voidgrubs', videoTimeS: 523, ours: false }
+	];
+
+	for (const [name, extra] of [
+		['button', { onseek: () => {} }],
+		['plain mark', {}]
+	] as const) {
+		it(`draws the majority side colour and icon, total badge, and grouped aria-label as ${name}`, () => {
+			const { body } = render(Timeline, { props: props({ markers: crowded, ...extra }) });
+			expect(count(body, 'marker-glyph')).toBe(1);
+			const glyph = body.match(/<(button|span)[^>]*class="marker-glyph[\s\S]*?<\/\1>/)![0];
+			expect(glyph).toContain('--marker-tint:var(--color-team-red)');
+			expect(glyph).toContain('lucide-bug');
+			expect(glyph).toContain('>4<');
+			expect(glyph).toContain('aria-label="Lost Voidgrubs ×3 at 8:25–8:43; Dragon at 8:30"');
+		});
+	}
+
+	it('uses text-2 for an even cluster', () => {
+		const even: TimelineMarker[] = [
+			{ kind: 'turret', videoTimeS: 60, ours: true },
+			{ kind: 'dragon', videoTimeS: 61, ours: false }
+		];
+		const { body } = render(Timeline, { props: props({ markers: even, onseek: () => {} }) });
+		const glyph = body.match(/<button[^>]*class="marker-glyph[\s\S]*?<\/button>/)![0];
+		expect(glyph).toContain('--marker-tint:var(--color-text-2)');
+		expect(glyph).toContain('lucide-flame');
+	});
+});

@@ -490,7 +490,8 @@ describe('the cluster tooltip', () => {
 		widen(el);
 		const glyphs = el.querySelectorAll<HTMLElement>('.marker-glyph');
 		expect(glyphs).toHaveLength(1);
-		expect(glyphs[0]!.style.getPropertyValue('--marker-tint')).toBe('var(--color-team-red)');
+		expect(glyphs[0]!.style.getPropertyValue('--marker-tint')).toBe('var(--color-text-2)');
+		expect(glyphs[0]!.querySelector('svg')?.classList.contains('lucide-flame')).toBe(true);
 
 		const tooltip = await openTooltip(el);
 		const icons = [...tooltip!.querySelectorAll('.tooltip-row > span:first-child')].map((s) =>
@@ -499,6 +500,46 @@ describe('the cluster tooltip', () => {
 		expect(icons).toHaveLength(2);
 		expect(icons[0]).toContain('var(--color-team-blue)');
 		expect(icons[1]).toContain('var(--color-team-red)');
+	});
+
+	it('groups repeated events into one tooltip row with a muted count and ranges, and still seeks to the first marker', async () => {
+		const seeks: number[] = [];
+		const timed = (kind: string, videoTimeS: number, gameTimeS: number, ours: boolean) =>
+			({ kind, videoTimeS, gameTimeS, ours }) as TimelineMarker & { gameTimeS: number };
+		const el = render({
+			markers: [
+				timed('voidgrubs', 505, 480, false),
+				timed('dragon', 510, 485, true),
+				timed('voidgrubs', 514, 489, false),
+				timed('voidgrubs', 523, 498, false)
+			],
+			onseek: (t: number) => seeks.push(t)
+		});
+		widen(el);
+
+		const glyph = el.querySelector<HTMLButtonElement>('.marker-glyph')!;
+		expect(glyph.querySelector('.glyph-badge')?.textContent).toBe('4');
+		expect(glyph.style.getPropertyValue('--marker-tint')).toBe('var(--color-team-red)');
+
+		const tooltip = await openTooltip(el);
+		const rows = [...tooltip!.querySelectorAll('.tooltip-row')];
+		expect(rows).toHaveLength(2);
+
+		expect(rows[0]!.textContent).toContain('Lost Voidgrubs');
+		const countEl = rows[0]!.querySelector('.row-count')!;
+		expect(countEl.textContent).toBe('×3');
+		expect(countEl.classList.contains('text-muted')).toBe(true);
+		expect(countEl.classList.contains('tabular-nums')).toBe(true);
+		expect(rows[0]!.querySelector('.marker-game-time')?.textContent).toBe('8:00–8:18');
+		expect(rows[0]!.querySelector('.marker-times')?.textContent).toContain('8:25–8:43');
+
+		expect(rows[1]!.textContent).toContain('Dragon');
+		expect(rows[1]!.querySelector('.row-count')).toBeNull();
+		expect(rows[1]!.querySelector('.marker-game-time')?.textContent).toBe('8:05');
+		expect(rows[1]!.querySelector('.marker-times')?.textContent).toContain('8:30');
+
+		glyph.click();
+		expect(seeks).toEqual([505]);
 	});
 });
 

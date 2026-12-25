@@ -7,6 +7,21 @@ export function formatTime(seconds: number): string {
 	return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
+/** Formats the span from the smallest to the largest time, or one clock if both match. */
+export function formatTimeRange(times: readonly number[]): string {
+	if (times.length === 0) return '';
+	let min = times[0]!;
+	let max = min;
+	for (let i = 1; i < times.length; i++) {
+		const t = times[i]!;
+		if (t < min) min = t;
+		if (t > max) max = t;
+	}
+	const start = formatTime(min);
+	const end = formatTime(max);
+	return start === end ? start : `${start}–${end}`;
+}
+
 // A game's length, as a game length is normally said: "32:14".
 export function formatClock(seconds: number): string {
 	const h = Math.floor(seconds / 3600);

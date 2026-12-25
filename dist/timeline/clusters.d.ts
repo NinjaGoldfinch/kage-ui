@@ -6,7 +6,8 @@
  * click target smaller than a finger, so they collapse into one badge-counted
  * glyph.
  */
-import type { TimelineMarker } from './types.js';
+import { type IconKey, type MarkerStyle, type TintKey } from './markers.js';
+import type { Side, TimelineMarker } from './types.js';
 /**
  * Markers closer than this on screen collapse into one glyph.
  *
@@ -49,12 +50,36 @@ export declare function clusterMarkers<T extends TimelineMarker>(markers: readon
 /** Where `kind` sits in the priority order; unknown kinds sort last. */
 export declare function markerRank(kind: string, priority?: readonly string[]): number;
 /**
- * The marker whose icon represents a whole cluster.
+ * The highest-priority marker in `cluster` (used directly when no side has a
+ * majority or neither side is counted; `clusterGlyph` narrows to the majority
+ * side first when one side has more events).
  *
  * Copies before sorting: the cluster is the array the caller is about to
  * render and reordering it would move the glyph, since its position comes
  * from `cluster[0]`. A cluster is never empty.
  */
 export declare function leadMarker<T extends TimelineMarker>(cluster: readonly T[], priority?: readonly string[]): T;
+/** One tooltip row of repeated events that share the same label and owner. */
+export interface MarkerRow<T extends TimelineMarker = TimelineMarker> {
+    label: string;
+    ours: MarkerStyle['ours'];
+    markers: T[];
+}
+/**
+ * Collapses events in `cluster` with the same `markerLabel` and
+ * `markerStyle(m).ours` into one row placed where the first of them appeared.
+ */
+export declare function groupMarkers<T extends TimelineMarker>(cluster: readonly T[]): MarkerRow<T>[];
+/** The icon and colour token drawn for a cluster's glyph. */
+export interface ClusterGlyph {
+    icon: IconKey;
+    tint: TintKey;
+}
+/**
+ * Picks a cluster glyph's icon and colour by counting ours (`ours === true`)
+ * against theirs (`ours === false`), one each with no weighting. `'unknown'`
+ * and unrecognised kinds count for neither.
+ */
+export declare function clusterGlyph(cluster: readonly TimelineMarker[], side: Side | null): ClusterGlyph;
 /** Where a cluster's glyph is drawn: the mean of its markers' video times. */
 export declare function clusterCentre(cluster: readonly TimelineMarker[]): number;

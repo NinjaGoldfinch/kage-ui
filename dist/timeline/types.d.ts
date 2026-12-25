@@ -14,6 +14,9 @@ export type Side = 'blue' | 'red';
  * is our way, `false` the enemy's, and `'unknown'` is one the app draws but
  * cannot say whose it was. Left out, the kind decides. It has no effect on a
  * kind this build has no entry for, which stays `muted` whatever `ours` says.
+ *
+ * `takenBy` is the side that took it (for a building, the side that destroyed
+ * it). It is read only by `markerLabel`, and only when `ours` is `'unknown'`.
  */
 export type TimelineMarker = {
     kind: string;
@@ -21,6 +24,7 @@ export type TimelineMarker = {
     label?: string;
     payload?: Readonly<Record<string, unknown>>;
     ours?: boolean | 'unknown';
+    takenBy?: Side;
 };
 /** One reading of the advantage metrics. Each value is ours minus theirs. */
 export type AdvantageSample = {

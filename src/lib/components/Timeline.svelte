@@ -8,6 +8,12 @@
   overlap become one (`timeline/lane.ts`). The playhead's time is in the ruler
   strip, clear of the lane.
 
+  A cluster's glyph takes the colour and highest-priority icon of whichever side
+  counted more events in it (or `text-2` with the overall lead icon when tied)
+  via `clusterGlyph`. Repeated events in the cluster with the same label and
+  owner collapse into one tooltip row via `groupMarkers`, with a muted `×N`
+  count and first-to-last clock ranges.
+
   The graph is ours minus theirs, so the area above the baseline is our team's,
   always `team-blue` (`--tl-ours`), and the area below is the enemy's, always
   `team-red` (`--tl-theirs`), whichever side of the map we played, so it needs
@@ -64,13 +70,14 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { formatTime } from '../timeline/format.js';
+	import { formatTime, formatTimeRange } from '../timeline/format.js';
 	import {
 		ASSUMED_TRACK_WIDTH_PX,
 		CLUSTER_PX,
 		clusterCentre,
+		clusterGlyph,
 		clusterMarkers,
-		leadMarker
+		groupMarkers
 	} from '../timeline/clusters.js';
 	import {
 		availableMetrics,
@@ -89,7 +96,7 @@
 		valueText
 	} from '../timeline/graph.js';
 	import { GLYPH_EDGE, glyphUnits, separateClusters } from '../timeline/lane.js';
-	import { markerLabel, markerStyle, markerTint } from '../timeline/markers.js';
+	import { markerStyle, markerTint } from '../timeline/markers.js';
 	import { TINT } from '../timeline/tints.js';
 	import type {
 		AdvantageSample,
@@ -620,14 +627,16 @@
 				class="timeline-glyphs pointer-events-none absolute inset-x-0 top-0 h-6 border-b border-border/40"
 			>
 				{#each clusters as cluster, index (index)}
-					{@const lead = leadMarker(cluster)}
-					{@const style = markerStyle(lead)}
+					{@const glyph = clusterGlyph(cluster, side)}
 					{@const percent = windowFraction(clusterCentre(cluster), window) * 100}
 					{@const width = glyphUnits(cluster.length)}
 					{@const inset = `calc(var(--spacing) * ${width / 2 + GLYPH_EDGE})`}
-					{@const tint = TINT[markerTint(style, side)]}
-					{@const label = cluster
-						.map((m) => `${markerLabel(m)} at ${formatTime(m.videoTimeS)}`)
+					{@const tint = TINT[glyph.tint]}
+					{@const label = groupMarkers(cluster)
+						.map(
+							(r) =>
+								`${r.label}${r.markers.length > 1 ? ` ×${r.markers.length}` : ''} at ${formatTimeRange(r.markers.map((m) => m.videoTimeS))}`
+						)
 						.join('; ')}
 					{#if onseek}
 						<button
@@ -641,7 +650,7 @@
 							onmouseenter={() => showTooltip({ cluster: index }, percent)}
 							onmouseleave={hideTooltip}
 						>
-							<ReviewIcon name={style.icon} size={12} />
+							<ReviewIcon name={glyph.icon} size={12} />
 							{#if cluster.length > 1}
 								<span class="glyph-badge font-mono text-xs leading-none font-medium text-text"
 									>{cluster.length}</span
@@ -657,7 +666,7 @@
 							style="left:clamp({inset}, {percent.toFixed(3)}%, calc(100% - {inset})); width:calc(var(--spacing) * {width}); --marker-tint:{tint}; color:var(--marker-tint); background-color:color-mix(in oklab, var(--marker-tint) 25%, var(--color-surface))"
 							aria-label={label}
 						>
-							<ReviewIcon name={style.icon} size={12} />
+							<ReviewIcon name={glyph.icon} size={12} />
 							{#if cluster.length > 1}
 								<span class="glyph-badge font-mono text-xs leading-none font-medium text-text"
 									>{cluster.length}</span
@@ -726,13 +735,17 @@
 			onmouseleave={hideTooltip}
 		>
 			{#if hoveredCluster}
-				{#each hoveredCluster as marker, i (i)}
-					{@const style = markerStyle(marker)}
+				{#each groupMarkers(hoveredCluster) as row, i (i)}
+					{@const first = row.markers[0]!}
+					{@const style = markerStyle(first)}
+					{@const n = row.markers.length}
 					<span class="tooltip-row flex items-center gap-2">
 						<span style="color:{TINT[markerTint(style, side)]}"
 							><ReviewIcon name={style.icon} size={12} /></span
-						>{markerLabel(marker)}
-						<MarkerTimes {marker} />
+						>{row.label}{#if n > 1}<span class="row-count shrink-0 text-muted tabular-nums"
+								>×{n}</span
+							>{/if}
+						<MarkerTimes marker={first} row={row.markers} />
 					</span>
 				{/each}
 			{:else if hoveredKey !== null}

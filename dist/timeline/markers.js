@@ -79,16 +79,53 @@ export function multikillLabel(streak) {
     return MULTIKILL_NAMES[streak] ?? `${streak}× Multikill`;
 }
 /**
- * Elder is the one dragon type worth keeping.
+ * Elemental dragon names by trimmed, lower-cased `payload.dragon_type`.
  *
- * The elemental drakes are interchangeable to somebody scrubbing a VOD: the
- * moment is "we took a dragon", and which one it was does not change what is
- * on screen. Elder is a different objective. It usually decides the game, and
- * it is a thing you would go looking for by name.
+ * Uses a `Map` rather than a plain object so prototype keys like `'constructor'`
+ * never match. Both elemental words (`fire`, `earth`, `water`, `air`) and
+ * Riot's drake names (`infernal`, `mountain`, `ocean`, `cloud`) map to the same
+ * four labels.
+ */
+const DRAGON_NAMES = new Map([
+    ['fire', 'Infernal drake'],
+    ['infernal', 'Infernal drake'],
+    ['earth', 'Mountain drake'],
+    ['mountain', 'Mountain drake'],
+    ['water', 'Ocean drake'],
+    ['ocean', 'Ocean drake'],
+    ['air', 'Cloud drake'],
+    ['cloud', 'Cloud drake'],
+    ['hextech', 'Hextech drake'],
+    ['chemtech', 'Chemtech drake']
+]);
+/**
+ * Whether `payload.dragon_type` names the Elder Dragon.
+ *
+ * Elder usually decides the game, so it keeps its own `"Elder Dragon"` name
+ * while the elemental drakes are named by element via `DRAGON_NAMES`.
  */
 export function isElder(payload) {
     const type = payload.dragon_type;
     return typeof type === 'string' && type.trim().toLowerCase() === 'elder';
+}
+function dragonName(payload) {
+    if (isElder(payload))
+        return 'Elder Dragon';
+    const type = payload.dragon_type;
+    if (typeof type !== 'string')
+        return 'Dragon';
+    return DRAGON_NAMES.get(type.trim().toLowerCase()) ?? 'Dragon';
+}
+function ownerPrefix(m) {
+    if (m.ours === false)
+        return 'Lost ';
+    if (m.ours === 'unknown') {
+        if (m.takenBy === 'blue')
+            return 'Blue side: ';
+        if (m.takenBy === 'red')
+            return 'Red side: ';
+    }
+    return '';
 }
 /**
  * Kinds still recorded but never drawn: the announcer's lines.
@@ -140,23 +177,23 @@ export function markerLabel(m) {
             return `Killed by ${who('killer')}`;
         case 'assist':
             return `${who('killer')} killed ${who('victim')}`;
-        // The objectives name nobody. They are only recorded when you took part,
-        // so the killer is you or an ally you assisted, and printing it told you
-        // either your own champion's name or a detail you were not scrubbing for.
-        // Same for the elemental type: it says which drake, not which moment, and
-        // "Fire Dragon — Shyvana" is four words to say "Dragon".
+        // Objectives and buildings name no player: the player's own champion or
+        // team is not what you scrub for. Enemy-taken ones read `"Lost …"`,
+        // unknown-owner ones read `"Blue side: …"` / `"Red side: …"` when `takenBy`
+        // is known, and dragons take their elemental name when `dragon_type` gives
+        // a recognised one.
         case 'dragon':
-            return `${isElder(payload) ? 'Elder Dragon' : 'Dragon'}${stolen(payload)}`;
+            return `${ownerPrefix(m)}${dragonName(payload)}${stolen(payload)}`;
         case 'baron':
-            return `Baron${stolen(payload)}`;
+            return `${ownerPrefix(m)}Baron${stolen(payload)}`;
         case 'herald':
-            return `Herald${stolen(payload)}`;
+            return `${ownerPrefix(m)}Herald${stolen(payload)}`;
         case 'voidgrubs':
-            return `Voidgrubs${stolen(payload)}`;
+            return `${ownerPrefix(m)}Voidgrubs${stolen(payload)}`;
         case 'turret':
-            return 'Turret';
+            return `${ownerPrefix(m)}Turret`;
         case 'inhibitor':
-            return 'Inhibitor';
+            return `${ownerPrefix(m)}Inhibitor`;
         // `Ace` is only recorded when you landed the closing kill, so the acing
         // team was always yours; `FirstBlood` only when you got it. Both suffixes
         // were constants dressed as data.
@@ -169,7 +206,7 @@ export function markerLabel(m) {
         case 'takedown':
             return 'Takedown';
         case 'epic':
-            return 'Epic monster';
+            return `${ownerPrefix(m)}Epic monster`;
         default:
             return m.kind;
     }

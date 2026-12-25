@@ -3,7 +3,9 @@ import {
 	ASSUMED_TRACK_WIDTH_PX,
 	CLUSTER_PX,
 	clusterCentre,
+	clusterGlyph,
 	clusterMarkers,
+	groupMarkers,
 	leadMarker,
 	MARKER_PRIORITY,
 	markerRank
@@ -143,5 +145,132 @@ describe('clusterCentre', () => {
 
 	it("is the marker's own time for a cluster of one", () => {
 		expect(clusterCentre([marker(42)])).toBe(42);
+	});
+});
+
+describe('groupMarkers', () => {
+	it('groups repeated events with the same text and owner at their first appearance', () => {
+		const g1: Row = { id: 1, kind: 'voidgrubs', videoTimeS: 505, ours: false };
+		const k1: Row = { id: 2, kind: 'kill', videoTimeS: 510, payload: { victim: 'Zed' } };
+		const g2: Row = { id: 3, kind: 'voidgrubs', videoTimeS: 514, ours: false };
+		const g3: Row = { id: 4, kind: 'voidgrubs', videoTimeS: 523, ours: false };
+		const input = [g1, k1, g2, g3];
+		const snapshot = [...input];
+
+		const rows = groupMarkers(input);
+		expect(input).toEqual(snapshot);
+		expect(rows).toHaveLength(2);
+		expect(rows[0]).toEqual({ label: 'Lost Voidgrubs', ours: false, markers: [g1, g2, g3] });
+		expect(rows[1]).toEqual({ label: 'Killed Zed', ours: true, markers: [k1] });
+		// Caller's own objects are preserved.
+		expect(rows[0]!.markers[0]).toBe(g1);
+		expect(rows[0]!.markers[1]).toBe(g2);
+		expect(rows[0]!.markers[2]).toBe(g3);
+		expect(rows[0]!.markers[2]!.id).toBe(4);
+	});
+
+	it('keeps rows apart when the text matches but the owner differs', () => {
+		const a: Row = { id: 1, kind: 'dragon', videoTimeS: 10, label: 'Objective', ours: true };
+		const b: Row = { id: 2, kind: 'dragon', videoTimeS: 12, label: 'Objective', ours: false };
+		const c: Row = { id: 3, kind: 'dragon', videoTimeS: 14, label: 'Objective', ours: 'unknown' };
+
+		const rows = groupMarkers([a, b, c]);
+		expect(rows.map((r) => ({ label: r.label, ours: r.ours, ids: r.markers.map((m) => m.id) }))).toEqual([
+			{ label: 'Objective', ours: true, ids: [1] },
+			{ label: 'Objective', ours: false, ids: [2] },
+			{ label: 'Objective', ours: 'unknown', ids: [3] }
+		]);
+	});
+
+	it('preserves first-appearance order across interleaved rows', () => {
+		const a1 = marker(1, 'turret', 1);
+		const b1 = marker(2, 'death', 2);
+		const a2 = marker(3, 'turret', 3);
+		const c1 = marker(4, 'baron', 4);
+		const b2 = marker(5, 'death', 5);
+
+		const rows = groupMarkers([a1, b1, a2, c1, b2]);
+		expect(rows.map((r) => r.markers.map((m) => m.id))).toEqual([[1, 3], [2, 5], [4]]);
+	});
+});
+
+describe('clusterGlyph', () => {
+	const grubLost = (t: number): TimelineMarker => ({ kind: 'voidgrubs', videoTimeS: t, ours: false });
+	const drakeOurs = (t: number): TimelineMarker => ({ kind: 'dragon', videoTimeS: t, ours: true });
+
+	it('uses team-red and the highest-priority enemy icon when the enemy has more events', () => {
+		expect(
+			clusterGlyph([grubLost(505), drakeOurs(510), grubLost(514), grubLost(523)], 'blue')
+		).toEqual({ icon: 'bug', tint: 'team-red' });
+	});
+
+	it('uses team-blue and the highest-priority own icon when we have more events', () => {
+		expect(
+			clusterGlyph(
+				[
+					{ kind: 'death', videoTimeS: 10 },
+					{ kind: 'turret', videoTimeS: 11, ours: true },
+					{ kind: 'kill', videoTimeS: 12 }
+				],
+				'red'
+			)
+		).toEqual({ icon: 'swords', tint: 'team-blue' });
+	});
+
+	it('uses text-2 and today’s lead icon when the counts are tied', () => {
+		expect(
+			clusterGlyph(
+				[
+					{ kind: 'turret', videoTimeS: 60, ours: true },
+					{ kind: 'dragon', videoTimeS: 61, ours: false }
+				],
+				'blue'
+			)
+		).toEqual({ icon: 'flame', tint: 'text-2' });
+	});
+
+	it('ignores unknown and unrecognised markers when counting sides', () => {
+		expect(
+			clusterGlyph(
+				[
+					{ kind: 'dragon', videoTimeS: 10, ours: 'unknown' },
+					{ kind: 'dragon', videoTimeS: 11, ours: 'unknown' },
+					{ kind: 'from_the_future', videoTimeS: 12 },
+					{ kind: 'voidgrubs', videoTimeS: 13, ours: true }
+				],
+				'blue'
+			)
+		).toEqual({ icon: 'bug', tint: 'team-blue' });
+	});
+
+	it('keeps the existing rule when neither side is counted or side is null', () => {
+		expect(
+			clusterGlyph(
+				[
+					{ kind: 'dragon', videoTimeS: 10, ours: 'unknown' },
+					{ kind: 'turret', videoTimeS: 11, ours: 'unknown' }
+				],
+				'blue'
+			)
+		).toEqual({ icon: 'flame', tint: 'text-2' });
+
+		expect(clusterGlyph([{ kind: 'from_the_future', videoTimeS: 10 }], 'blue')).toEqual({
+			icon: 'circle-dot',
+			tint: 'muted'
+		});
+
+		expect(clusterGlyph([grubLost(10), grubLost(11), drakeOurs(12)], null)).toEqual({
+			icon: 'flame',
+			tint: 'text-2'
+		});
+	});
+
+	it('matches single-marker behaviour', () => {
+		expect(clusterGlyph([drakeOurs(10)], 'blue')).toEqual({ icon: 'flame', tint: 'team-blue' });
+		expect(clusterGlyph([grubLost(10)], 'red')).toEqual({ icon: 'bug', tint: 'team-red' });
+		expect(clusterGlyph([{ kind: 'baron', videoTimeS: 10, ours: 'unknown' }], 'blue')).toEqual({
+			icon: 'crown',
+			tint: 'text-2'
+		});
 	});
 });

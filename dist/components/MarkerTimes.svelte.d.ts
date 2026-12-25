@@ -1,8 +1,10 @@
 import type { TimelineMarker } from '../timeline/types.js';
+type TimedMarker = TimelineMarker & {
+    gameTimeS?: number;
+};
 type $$ComponentProps = {
-    marker: TimelineMarker & {
-        gameTimeS?: number;
-    };
+    marker: TimedMarker;
+    row?: readonly TimedMarker[] | undefined;
 };
 declare const MarkerTimes: import("svelte").Component<$$ComponentProps, {}, "">;
 type MarkerTimes = ReturnType<typeof MarkerTimes>;

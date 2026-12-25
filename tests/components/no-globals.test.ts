@@ -96,6 +96,15 @@ describe('rendering on the server', () => {
 				render(Timeline, { props: { ...base, side: null } }).body,
 				render(MarkerTimes, { props: { marker: { kind: 'kill', videoTimeS: 5, gameTimeS: 9 } } })
 					.body,
+				render(MarkerTimes, {
+					props: {
+						marker: { kind: 'voidgrubs', videoTimeS: 5, gameTimeS: 9 },
+						row: [
+							{ kind: 'voidgrubs', videoTimeS: 5, gameTimeS: 9 },
+							{ kind: 'voidgrubs', videoTimeS: 12, gameTimeS: 16 }
+						]
+					}
+				}).body,
 				render(ReviewIcon, { props: { name: 'skull' } }).body,
 				render(Select, { props: { children } }).body
 			];

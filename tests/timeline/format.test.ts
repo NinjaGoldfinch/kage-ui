@@ -3,7 +3,8 @@ import {
 	formatClock,
 	formatSigned,
 	formatSignedGold,
-	formatTime
+	formatTime,
+	formatTimeRange
 } from '../../src/lib/timeline/format.js';
 
 describe('clock formatting', () => {
@@ -22,6 +23,25 @@ describe('clock formatting', () => {
 	it('truncates rather than rounds, so a game never gains a second', () => {
 		expect(formatClock(59.9)).toBe('0:59');
 		expect(formatTime(119.9)).toBe('1:59');
+	});
+});
+
+describe('formatTimeRange', () => {
+	it('joins the smallest and largest time with an en dash', () => {
+		expect(formatTimeRange([505, 514, 523])).toBe('8:25–8:43');
+	});
+
+	it('orders unordered times before formatting', () => {
+		expect(formatTimeRange([523, 505, 510])).toBe('8:25–8:43');
+	});
+
+	it('returns one clock when both ends format the same', () => {
+		expect(formatTimeRange([505.2, 505.8])).toBe('8:25');
+	});
+
+	it('returns one clock for a single time and empty string for none', () => {
+		expect(formatTimeRange([505])).toBe('8:25');
+		expect(formatTimeRange([])).toBe('');
 	});
 });
 
