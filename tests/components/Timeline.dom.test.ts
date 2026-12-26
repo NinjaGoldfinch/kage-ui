@@ -634,6 +634,131 @@ describe('the cluster tooltip', () => {
 			'var(--color-text-2)'
 		);
 	});
+
+	it('shows the gold swing line after the last row for a single marker', async () => {
+		const el = render({
+			samples: [sample({ videoTimeS: 100, gold: 500 }), sample({ videoTimeS: 150, gold: 1700 })],
+			markers: [marker({ kind: 'kill', videoTimeS: 120 })]
+		});
+		widen(el);
+
+		const tooltip = await openTooltip(el);
+		const goldLines = tooltip!.querySelectorAll('.tooltip-gold');
+		expect(goldLines).toHaveLength(1);
+		const goldLine = goldLines[0]!;
+		const rows = tooltip!.querySelectorAll('.tooltip-row');
+		expect(rows).toHaveLength(1);
+		expect(
+			rows[0]!.compareDocumentPosition(goldLine) & Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy();
+		expect(goldLine.classList.contains('border-t')).toBe(true);
+		expect(goldLine.classList.contains('border-border')).toBe(true);
+
+		const spans = goldLine.querySelectorAll('span');
+		expect(spans).toHaveLength(2);
+		expect(spans[0]!.textContent).toBe('Gold swing');
+		expect(spans[0]!.classList.contains('text-muted')).toBe(true);
+		expect(spans[1]!.textContent).toBe('+1.2k');
+		expect(spans[1]!.classList.contains('tabular-nums')).toBe(true);
+		expect(spans[1]!.getAttribute('style')).toContain('var(--color-team-blue)');
+	});
+
+	it('uses readings outside the whole cluster when a reading falls between its events', async () => {
+		const el = render({
+			samples: [
+				sample({ videoTimeS: 100, gold: 1000 }),
+				sample({ videoTimeS: 122, gold: 1500 }),
+				sample({ videoTimeS: 150, gold: 2200 })
+			],
+			markers: [
+				marker({ kind: 'kill', videoTimeS: 120 }),
+				marker({ kind: 'dragon', videoTimeS: 124 })
+			]
+		});
+		widen(el, 400);
+		expect(el.querySelectorAll('.marker-glyph')).toHaveLength(1);
+
+		const tooltip = await openTooltip(el);
+		expect(tooltip!.querySelectorAll('.tooltip-row')).toHaveLength(2);
+		const value = tooltip!.querySelector('.tooltip-gold span:last-child');
+		expect(value?.textContent).toBe('+1.2k');
+	});
+
+	it.each([
+		['blue', 1000, 2200, '+1.2k', 'var(--color-team-blue)'],
+		['blue', 2200, 1000, '-1.2k', 'var(--color-team-red)'],
+		['red', 1000, 2200, '+1.2k', 'var(--color-team-blue)'],
+		['red', 2200, 1000, '-1.2k', 'var(--color-team-red)'],
+		['blue', 1500, 1500, '0', 'var(--color-text-2)']
+	] as const)(
+		'draws %s swing (%s -> %s) as %s in %s',
+		async (side, before, after, text, colour) => {
+			const el = render({
+				side,
+				samples: [
+					sample({ videoTimeS: 100, gold: before }),
+					sample({ videoTimeS: 150, gold: after })
+				],
+				markers: [marker({ videoTimeS: 120 })]
+			});
+			widen(el);
+
+			const tooltip = await openTooltip(el);
+			const value = tooltip!.querySelector('.tooltip-gold span:last-child')!;
+			expect(value.textContent).toBe(text);
+			expect(value.getAttribute('style')).toContain(colour);
+		}
+	);
+
+	it.each(['none', 'kills', 'cs'] as const)(
+		'draws the gold swing line even when metric is %s',
+		async (metric) => {
+			const el = render({
+				metric,
+				samples: [
+					sample({ videoTimeS: 100, gold: 500, kills: 1, cs: 10 }),
+					sample({ videoTimeS: 150, gold: 1700, kills: 2, cs: 20 })
+				],
+				markers: [marker({ videoTimeS: 120 })]
+			});
+			widen(el);
+
+			const tooltip = await openTooltip(el);
+			expect(tooltip!.querySelector('.tooltip-gold span:last-child')?.textContent).toBe('+1.2k');
+		}
+	);
+
+	it('omits the gold swing line when side is null or there are no gold readings', async () => {
+		for (const over of [
+			{
+				side: null,
+				samples: [sample({ videoTimeS: 100, gold: 500 }), sample({ videoTimeS: 150, gold: 1700 })]
+			},
+			{
+				side: 'blue' as const,
+				samples: [
+					sample({ videoTimeS: 100, kills: 1, cs: 10 }),
+					sample({ videoTimeS: 150, kills: 2, cs: 20 })
+				]
+			}
+		]) {
+			const el = render({
+				...over,
+				markers: [marker({ kind: 'kill', videoTimeS: 120 })]
+			});
+			widen(el);
+
+			const tooltip = await openTooltip(el);
+			expect(tooltip!.querySelectorAll('.tooltip-row')).toHaveLength(1);
+			expect(tooltip!.querySelector('.tooltip-gold')).toBeNull();
+			expect(tooltip!.textContent).not.toContain('Gold swing');
+
+			await unmount(instance!, { outro: false });
+			instance = null;
+			el.remove();
+			host = null;
+		}
+	});
 });
 
 describe('the pointer on the track', () => {
@@ -869,6 +994,45 @@ describe("the layer's tooltip", () => {
 
 		await hoverPin(true);
 		expect(tooltip.dataset.scrollable).toBe('true');
+	});
+
+	it('keeps the gold swing line out of a pin tooltip while showing it on a marker tooltip', async () => {
+		host = document.createElement('div');
+		document.body.append(host);
+		instance = mount(TippedTimeline, {
+			target: host,
+			props: {
+				markers: [marker({ kind: 'kill', videoTimeS: 150 })],
+				samples: [
+					sample({ videoTimeS: 120, gold: 500 }),
+					sample({ videoTimeS: 180, gold: 1700 })
+				],
+				onseek: () => {}
+			}
+		});
+		const body = track(host);
+		resizeTo(body, 400);
+		flushSync();
+
+		const tooltip = host.querySelector<HTMLElement>('.timeline-tooltip')!;
+		const glyph = host.querySelector<HTMLElement>('.marker-glyph')!;
+		const pin = host.querySelector<HTMLElement>('.pin')!;
+
+		glyph.dispatchEvent(new MouseEvent('mouseenter'));
+		await Promise.resolve();
+		expect(tooltip.hidden).toBe(false);
+		expect(tooltip.querySelector('.tooltip-gold')?.textContent).toContain('+1.2k');
+
+		glyph.dispatchEvent(new MouseEvent('mouseleave'));
+		flushSync();
+		expect(tooltip.hidden).toBe(true);
+
+		pin.dispatchEvent(new MouseEvent('mouseenter'));
+		await Promise.resolve();
+		expect(tooltip.hidden).toBe(false);
+		expect(tooltip.querySelector('.tip-text')?.textContent).toBe('n1: A <b>note</b>');
+		expect(tooltip.querySelector('.tooltip-gold')).toBeNull();
+		expect(tooltip.textContent).not.toContain('Gold swing');
 	});
 });
 

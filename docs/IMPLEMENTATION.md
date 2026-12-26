@@ -316,3 +316,25 @@ After: U-13. Checked by: the gate.
 - [x] Unit and export tests cover the above.
 - [x] `dist/` is rebuilt and committed.
 
+## U-15 The gold swing in the tooltip
+
+After: U-14. Checked by: the gate, and a render at 360 px and a desktop width in the review.
+A changed look, so a minor version.
+
+- [x] A marker or cluster tooltip shows a `.tooltip-gold` line after the event rows, separated
+      by a `border` hairline, with `"Gold swing"` in `muted` on the left and
+      `goldSwing(samples, side, cluster.map((m) => m.videoTimeS))` formatted with
+      `METRIC_META.gold.format` and coloured with `TINT[figureTint(value)]` in `tabular-nums`
+      on the right (sign always printed).
+- [x] When `goldSwing` returns `null`, nothing is drawn (no dash, no `0` and no empty border);
+      a real `0` is drawn as `0` in `text-2`.
+- [x] The line does not depend on the chosen `metric`, so it shows with Kills, CS, own metrics
+      and Off as well.
+- [x] Both the button and plain forms of a marker glyph append `; gold swing <value>` to their
+      `aria-label` when known, and omit it when `null`.
+- [x] A pin's `layerTip` tooltip, the markers' counts, colours and places, and what a press
+      seeks to do not change; it fits at 360 px wide.
+- [x] No prop or export changes.
+- [x] `dom` and `server` tests cover the above.
+- [x] `dist/` is rebuilt and committed.
+
