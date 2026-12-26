@@ -7,6 +7,7 @@ import {
 	markerLabel,
 	markerStyle,
 	markerTint,
+	markerRowTint,
 	multikillLabel,
 	splitByFootage
 } from '../../src/lib/timeline/markers.js';
@@ -412,6 +413,81 @@ describe('markerTint', () => {
 			expect(markerTint(style, 'blue'), `${ours}`).toBe(tint);
 			expect(markerTint(style, 'red'), `${ours}`).toBe(tint);
 			expect(markerTint(style, null), `${ours}`).toBe('text-2');
+		}
+	});
+
+	it('stays text-2 for an unknown marker even when takenBy is set', () => {
+		for (const side of ['blue', 'red', null] as const) {
+			for (const takenBy of ['blue', 'red'] as const) {
+				const style = markerStyle({ ...marker('dragon'), ours: 'unknown', takenBy });
+				expect(markerTint(style, side), `${String(side)}/${takenBy}`).toBe('text-2');
+			}
+		}
+	});
+});
+
+describe('markerRowTint', () => {
+	const sides = ['blue', 'red', null] as const;
+
+	it('colours unknown-owner markers by takenBy, including when viewer side is null', () => {
+		for (const side of sides) {
+			expect(
+				markerRowTint({ ...marker('dragon'), ours: 'unknown', takenBy: 'blue' }, side),
+				String(side)
+			).toBe('team-blue');
+			expect(
+				markerRowTint({ ...marker('dragon'), ours: 'unknown', takenBy: 'red' }, side),
+				String(side)
+			).toBe('team-red');
+		}
+	});
+
+	it('stays text-2 for an unknown-owner marker without a valid takenBy', () => {
+		for (const side of sides) {
+			expect(markerRowTint({ ...marker('dragon'), ours: 'unknown' }, side), String(side)).toBe(
+				'text-2'
+			);
+			expect(
+				markerRowTint(
+					{ ...marker('dragon'), ours: 'unknown', takenBy: 'purple' as unknown as 'blue' },
+					side
+				),
+				String(side)
+			).toBe('text-2');
+		}
+	});
+
+	it('matches markerTint when ours is true, false or omitted even if takenBy is set', () => {
+		for (const side of sides) {
+			for (const ours of [true, false, undefined] as const) {
+				for (const takenBy of ['blue', 'red', undefined] as const) {
+					const m: TimelineMarker = {
+						...marker('dragon'),
+						...(ours === undefined ? {} : { ours }),
+						...(takenBy === undefined ? {} : { takenBy })
+					};
+					expect(
+						markerRowTint(m, side),
+						`${String(side)}/${String(ours)}/${String(takenBy)}`
+					).toBe(markerTint(markerStyle(m), side));
+				}
+			}
+			const deathWithTakenBy: TimelineMarker = { ...marker('death'), takenBy: 'blue' };
+			expect(markerRowTint(deathWithTakenBy, side)).toBe(
+				markerTint(markerStyle(deathWithTakenBy), side)
+			);
+		}
+	});
+
+	it('stays muted for an unrecognised kind even with ours unknown and takenBy set', () => {
+		for (const side of sides) {
+			expect(
+				markerRowTint(
+					{ ...marker('from_the_future'), ours: 'unknown', takenBy: 'blue' },
+					side
+				),
+				String(side)
+			).toBe('muted');
 		}
 	});
 });

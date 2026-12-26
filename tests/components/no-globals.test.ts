@@ -97,6 +97,9 @@ describe('rendering on the server', () => {
 				render(MarkerTimes, { props: { marker: { kind: 'kill', videoTimeS: 5, gameTimeS: 9 } } })
 					.body,
 				render(MarkerTimes, {
+					props: { marker: { kind: 'kill', videoTimeS: 5, gameTimeS: 9 }, oneClock: true }
+				}).body,
+				render(MarkerTimes, {
 					props: {
 						marker: { kind: 'voidgrubs', videoTimeS: 5, gameTimeS: 9 },
 						row: [

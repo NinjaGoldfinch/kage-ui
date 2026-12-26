@@ -12,14 +12,18 @@
   counted more events in it (or `text-2` with the overall lead icon when tied)
   via `clusterGlyph`. Repeated events in the cluster with the same label and
   owner collapse into one tooltip row via `groupMarkers`, with a muted `×N`
-  count and first-to-last clock ranges.
+  count and one clock's first-to-last range (the game clock, or the video time
+  when none has one).
 
   The graph is ours minus theirs, so the area above the baseline is our team's,
   always `team-blue` (`--tl-ours`), and the area below is the enemy's, always
   `team-red` (`--tl-theirs`), whichever side of the map we played, so it needs
-  no legend. The markers and the two figures in the heading follow the same
-  rule. That is not ninja-design's meaning of `team-blue`, the Blue side of the
-  map, and is deliberate. `side` still decides whether a difference is drawn.
+  no legend. The two figures in the heading, the glyphs and rows with a known
+  owner follow the same rule. That is not ninja-design's meaning of `team-blue`,
+  the Blue side of the map, and is deliberate. The one exception is a tooltip
+  row of unknown owner with `takenBy`, whose icon takes the map side's colour
+  via `markerRowTint` while the glyph stays neutral. `side` still decides
+  whether a difference is drawn.
 
   The player's own gold, CS and level (`own`) are drawn as one line on a
   0-to-max scale instead: they are not a difference, so they need no side.
@@ -96,7 +100,7 @@
 		valueText
 	} from '../timeline/graph.js';
 	import { GLYPH_EDGE, glyphUnits, separateClusters } from '../timeline/lane.js';
-	import { markerStyle, markerTint } from '../timeline/markers.js';
+	import { markerRowTint, markerStyle, type TintKey } from '../timeline/markers.js';
 	import { TINT } from '../timeline/tints.js';
 	import type {
 		AdvantageSample,
@@ -323,6 +327,12 @@
 	const hoveredKey = $derived(hovered && 'key' in hovered ? hovered.key : null);
 	let tooltipLeft = $state(0);
 	let scrollable = $state(false);
+
+	/** Shared `markerRowTint` across a grouped row's markers, or `text-2` when they disagree. */
+	function rowTint(rowMarkers: readonly TimelineMarker[]): TintKey {
+		const first = markerRowTint(rowMarkers[0]!, side);
+		return rowMarkers.every((m) => markerRowTint(m, side) === first) ? first : 'text-2';
+	}
 
 	// A glyph or pin removed with the length raises no `mouseleave`.
 	$effect(() => {
@@ -740,12 +750,12 @@
 					{@const style = markerStyle(first)}
 					{@const n = row.markers.length}
 					<span class="tooltip-row flex items-center gap-2">
-						<span style="color:{TINT[markerTint(style, side)]}"
+						<span style="color:{TINT[rowTint(row.markers)]}"
 							><ReviewIcon name={style.icon} size={12} /></span
 						>{row.label}{#if n > 1}<span class="row-count shrink-0 text-muted tabular-nums"
 								>×{n}</span
 							>{/if}
-						<MarkerTimes marker={first} row={row.markers} />
+						<MarkerTimes marker={first} row={row.markers} oneClock />
 					</span>
 				{/each}
 			{:else if hoveredKey !== null}

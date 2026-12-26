@@ -265,6 +265,21 @@ describe('clusterGlyph', () => {
 		});
 	});
 
+	it('stays text-2 for a cluster of unknown markers even when takenBy is set', () => {
+		for (const side of ['blue', 'red', null] as const) {
+			expect(
+				clusterGlyph(
+					[
+						{ kind: 'dragon', videoTimeS: 10, ours: 'unknown', takenBy: 'blue' },
+						{ kind: 'turret', videoTimeS: 11, ours: 'unknown', takenBy: 'blue' }
+					],
+					side
+				),
+				String(side)
+			).toEqual({ icon: 'flame', tint: 'text-2' });
+		}
+	});
+
 	it('matches single-marker behaviour', () => {
 		expect(clusterGlyph([drakeOurs(10)], 'blue')).toEqual({ icon: 'flame', tint: 'team-blue' });
 		expect(clusterGlyph([grubLost(10)], 'red')).toEqual({ icon: 'bug', tint: 'team-red' });

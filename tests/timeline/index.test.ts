@@ -54,6 +54,7 @@ describe('the package entry', () => {
 				'leadMarker',
 				'markerLabel',
 				'markerRank',
+				'markerRowTint',
 				'markerStyle',
 				'markerTint',
 				'metricAt',

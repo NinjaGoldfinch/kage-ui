@@ -5,6 +5,7 @@ type TimedMarker = TimelineMarker & {
 type $$ComponentProps = {
     marker: TimedMarker;
     row?: readonly TimedMarker[] | undefined;
+    oneClock?: boolean | undefined;
 };
 declare const MarkerTimes: import("svelte").Component<$$ComponentProps, {}, "">;
 type MarkerTimes = ReturnType<typeof MarkerTimes>;

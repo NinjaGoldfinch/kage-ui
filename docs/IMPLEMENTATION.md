@@ -273,3 +273,28 @@ A changed look, so a minor version.
 - [x] `dom` and `server` tests cover the above.
 - [x] `dist/` is rebuilt and committed.
 
+## U-13 One clock per row, and side colours when the team is unknown
+
+After: U-12. Checked by: the gate, and a render at 360 px and a desktop width in the review.
+A changed look, so a minor version.
+
+- [x] A tooltip row in `Timeline` shows one clock: the game clock, or the video time when
+      none of the row's events has a finite `gameTimeS`, drawn and titled as that clock is
+      now with the first-to-last range for a grouped row.
+- [x] `MarkerTimes` takes an optional `oneClock` boolean prop (default off) that `Timeline`
+      passes, while a lone `MarkerTimes` still shows both clocks.
+- [x] A tooltip row whose owner resolves to `'unknown'` and whose events agree on `takenBy`
+      gets its icon in that map side's colour (`team-blue` for `'blue'`, `team-red` for
+      `'red'`), including when the viewer's `side` is `null`; a grouped row whose events
+      disagree on `takenBy` (including when only some have one) stays `text-2`.
+- [x] An `'unknown'` row without `takenBy` stays `text-2`, and rows of a known owner and
+      unrecognised kinds stay as before (`muted` for unrecognised kinds).
+- [x] The glyph stays neutral where U-12 made it so, and `markerTint` and `clusterGlyph`
+      keep their signatures and results.
+- [x] `markerRowTint(marker, side)` is exported from `src/lib/index.ts` as a pure function
+      for an app's own event list.
+- [x] Comments in `Timeline.svelte`, `markers.ts` and `types.ts` reflect the one-clock
+      tooltip and the map-side exception for unknown-owner list and tooltip rows.
+- [x] `dom` and `server` tests cover the above.
+- [x] `dist/` is rebuilt and committed.
+

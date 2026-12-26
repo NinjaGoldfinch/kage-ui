@@ -578,4 +578,20 @@ describe('grouped cluster glyphs and accessible names', () => {
 		expect(glyph).toContain('--marker-tint:var(--color-text-2)');
 		expect(glyph).toContain('lucide-flame');
 	});
+
+	for (const [name, extra] of [
+		['button', { onseek: () => {} }],
+		['plain mark', {}]
+	] as const) {
+		it(`keeps an unknown-owner glyph text-2 and keeps side labels with video times in aria-label as ${name}`, () => {
+			const unknownSide: TimelineMarker[] = [
+				{ kind: 'dragon', videoTimeS: 505, ours: 'unknown', takenBy: 'blue' },
+				{ kind: 'baron', videoTimeS: 510, ours: 'unknown', takenBy: 'red' }
+			];
+			const { body } = render(Timeline, { props: props({ markers: unknownSide, ...extra }) });
+			const glyph = body.match(/<(button|span)[^>]*class="marker-glyph[\s\S]*?<\/\1>/)![0];
+			expect(glyph).toContain('--marker-tint:var(--color-text-2)');
+			expect(glyph).toContain('aria-label="Blue side: Dragon at 8:25; Red side: Baron at 8:30"');
+		});
+	}
 });
