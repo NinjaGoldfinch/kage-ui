@@ -298,3 +298,21 @@ A changed look, so a minor version.
 - [x] `dom` and `server` tests cover the above.
 - [x] `dist/` is rebuilt and committed.
 
+## U-14 The gold swing around a moment
+
+After: U-13. Checked by: the gate.
+
+- [x] `goldSwing(samples, side, timesS)` in `src/lib/timeline/graph.ts` returns the gold of
+      the first reading strictly after the latest event minus the gold of the last reading
+      strictly before the earliest, in video time order, without flipping by `side` and
+      ignoring any event order in `timesS`.
+- [x] Readings whose gold is `null` or not a finite number are skipped, using the next one
+      out; an event on a reading uses the readings either side of it.
+- [x] Returns `null` (never `0`) when `side` is `null`, `timesS` is empty, either reading is
+      missing, or either reading is more than `GOLD_READING_MAX_GAP_S` (`90` seconds,
+      inclusive) from its event; returns `0` when both readings are known and equal.
+- [x] `GOLD_READING_MAX_GAP_S` and `goldSwing` are exported from `src/lib/index.ts`.
+- [x] No prop, existing export or look changes.
+- [x] Unit and export tests cover the above.
+- [x] `dist/` is rebuilt and committed.
+
