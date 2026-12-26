@@ -15,6 +15,15 @@
   count and one clock's first-to-last range (the game clock, or the video time
   when none has one).
 
+  Under those rows, a "Gold swing" line shows `goldSwing` across the video
+  times of every event in the cluster (so it covers everything between the
+  readings either side, not only the events listed) and does not depend on the
+  chosen `metric`. Its colour follows the ours/theirs rule (`team-blue` when
+  positive, `team-red` when negative, `text-2` at zero) with the sign always
+  printed. When `goldSwing` is `null`, no line is drawn (not a dash or `0`).
+  Each marker's accessible name ends with the same words when known, and a
+  pin's `layerTip` tooltip never has it.
+
   The graph is ours minus theirs, so the area above the baseline is our team's,
   always `team-blue` (`--tl-ours`), and the area below is the enemy's, always
   `team-red` (`--tl-theirs`), whichever side of the map we played, so it needs
@@ -86,6 +95,7 @@
 	import {
 		availableMetrics,
 		figureTint,
+		goldSwing,
 		GRAPH_HEIGHT,
 		GRAPH_WIDTH,
 		graphView,
@@ -332,6 +342,15 @@
 	function rowTint(rowMarkers: readonly TimelineMarker[]): TintKey {
 		const first = markerRowTint(rowMarkers[0]!, side);
 		return rowMarkers.every((m) => markerRowTint(m, side) === first) ? first : 'text-2';
+	}
+
+	/** Gold swing across all events in `cluster`, independent of the chosen `metric`. */
+	function swingOf(cluster: readonly TimelineMarker[]): number | null {
+		return goldSwing(
+			samples,
+			side,
+			cluster.map((m) => m.videoTimeS)
+		);
 	}
 
 	// A glyph or pin removed with the length raises no `mouseleave`.
@@ -642,12 +661,14 @@
 					{@const width = glyphUnits(cluster.length)}
 					{@const inset = `calc(var(--spacing) * ${width / 2 + GLYPH_EDGE})`}
 					{@const tint = TINT[glyph.tint]}
-					{@const label = groupMarkers(cluster)
-						.map(
-							(r) =>
-								`${r.label}${r.markers.length > 1 ? ` ×${r.markers.length}` : ''} at ${formatTimeRange(r.markers.map((m) => m.videoTimeS))}`
-						)
-						.join('; ')}
+					{@const swing = swingOf(cluster)}
+					{@const label =
+						groupMarkers(cluster)
+							.map(
+								(r) =>
+									`${r.label}${r.markers.length > 1 ? ` ×${r.markers.length}` : ''} at ${formatTimeRange(r.markers.map((m) => m.videoTimeS))}`
+							)
+							.join('; ') + (swing !== null ? `; gold swing ${METRIC_META.gold.format(swing)}` : '')}
 					{#if onseek}
 						<button
 							type="button"
@@ -758,6 +779,15 @@
 						<MarkerTimes marker={first} row={row.markers} oneClock />
 					</span>
 				{/each}
+				{@const swing = swingOf(hoveredCluster)}
+				{#if swing !== null}
+					<span class="tooltip-gold flex items-center justify-between gap-3 border-t border-border pt-1">
+						<span class="text-muted">Gold swing</span>
+						<span class="shrink-0 tabular-nums" style="color:{TINT[figureTint(swing)]}"
+							>{METRIC_META.gold.format(swing)}</span
+						>
+					</span>
+				{/if}
 			{:else if hoveredKey !== null}
 				{@render layerTip?.(hoveredKey)}
 			{/if}

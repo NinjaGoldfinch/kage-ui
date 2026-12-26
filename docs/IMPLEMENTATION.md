@@ -298,3 +298,43 @@ A changed look, so a minor version.
 - [x] `dom` and `server` tests cover the above.
 - [x] `dist/` is rebuilt and committed.
 
+## U-14 The gold swing around a moment
+
+After: U-13. Checked by: the gate.
+
+- [x] `goldSwing(samples, side, timesS)` in `src/lib/timeline/graph.ts` returns the gold of
+      the first reading strictly after the latest event minus the gold of the last reading
+      strictly before the earliest, in video time order, without flipping by `side` and
+      ignoring any event order in `timesS`.
+- [x] Readings whose gold is `null` or not a finite number are skipped, using the next one
+      out; an event on a reading uses the readings either side of it.
+- [x] Returns `null` (never `0`) when `side` is `null`, `timesS` is empty, either reading is
+      missing, or either reading is more than `GOLD_READING_MAX_GAP_S` (`90` seconds,
+      inclusive) from its event; returns `0` when both readings are known and equal.
+- [x] `GOLD_READING_MAX_GAP_S` and `goldSwing` are exported from `src/lib/index.ts`.
+- [x] No prop, existing export or look changes.
+- [x] Unit and export tests cover the above.
+- [x] `dist/` is rebuilt and committed.
+
+## U-15 The gold swing in the tooltip
+
+After: U-14. Checked by: the gate, and a render at 360 px and a desktop width in the review.
+A changed look, so a minor version.
+
+- [x] A marker or cluster tooltip shows a `.tooltip-gold` line after the event rows, separated
+      by a `border` hairline, with `"Gold swing"` in `muted` on the left and
+      `goldSwing(samples, side, cluster.map((m) => m.videoTimeS))` formatted with
+      `METRIC_META.gold.format` and coloured with `TINT[figureTint(value)]` in `tabular-nums`
+      on the right (sign always printed).
+- [x] When `goldSwing` returns `null`, nothing is drawn (no dash, no `0` and no empty border);
+      a real `0` is drawn as `0` in `text-2`.
+- [x] The line does not depend on the chosen `metric`, so it shows with Kills, CS, own metrics
+      and Off as well.
+- [x] Both the button and plain forms of a marker glyph append `; gold swing <value>` to their
+      `aria-label` when known, and omit it when `null`.
+- [x] A pin's `layerTip` tooltip, the markers' counts, colours and places, and what a press
+      seeks to do not change; it fits at 360 px wide.
+- [x] No prop or export changes.
+- [x] `dom` and `server` tests cover the above.
+- [x] `dist/` is rebuilt and committed.
+

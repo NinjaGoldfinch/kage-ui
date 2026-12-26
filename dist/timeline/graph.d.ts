@@ -153,6 +153,31 @@ export declare function sideFromTeam(team: unknown): Side | null;
  */
 export declare function metricAt(samples: readonly AdvantageSample[], metric: MetricKey, side: Side | null, videoTimeS: number): number | null;
 /**
+ * In seconds: the furthest a gold reading may be from its event and still be
+ * used, inclusive.
+ */
+export declare const GOLD_READING_MAX_GAP_S = 90;
+/**
+ * How the gold difference moved around the events at `timesS`: the gold of the
+ * first finite reading strictly after the latest event, minus the gold of the
+ * last finite reading strictly before the earliest.
+ *
+ * `timesS` may be in any order; `samples` are in time order. Gold is already
+ * ours minus theirs, so a positive swing went our way (do not flip by `side`).
+ * An event falling exactly on a reading uses the readings either side of it.
+ *
+ * The 90-second limit (`GOLD_READING_MAX_GAP_S`) exists because gold comes from
+ * the match timeline, about one reading a minute, and a custom or practice game
+ * has none. The swing covers everything that happened between the two
+ * readings, not only the events themselves.
+ *
+ * Returns `null` when the swing is not known (`side` is null, `timesS` is
+ * empty, either reading is missing, or either is more than
+ * `GOLD_READING_MAX_GAP_S` from its event) and `0` when both readings are known
+ * and even.
+ */
+export declare function goldSwing(samples: readonly AdvantageSample[], side: Side | null, timesS: readonly number[]): number | null;
+/**
  * The colour of a difference: `team-blue` when we are ahead, `team-red` when we
  * are behind, `text-2` at zero or with no value. The printed sign stays, so
  * colour is never the only signal.
