@@ -190,6 +190,59 @@ export function metricAt(samples, metric, side, videoTimeS) {
     return found;
 }
 /**
+ * In seconds: the furthest a gold reading may be from its event and still be
+ * used, inclusive.
+ */
+export const GOLD_READING_MAX_GAP_S = 90;
+/**
+ * How the gold difference moved around the events at `timesS`: the gold of the
+ * first finite reading strictly after the latest event, minus the gold of the
+ * last finite reading strictly before the earliest.
+ *
+ * `timesS` may be in any order; `samples` are in time order. Gold is already
+ * ours minus theirs, so a positive swing went our way (do not flip by `side`).
+ * An event falling exactly on a reading uses the readings either side of it.
+ *
+ * The 90-second limit (`GOLD_READING_MAX_GAP_S`) exists because gold comes from
+ * the match timeline, about one reading a minute, and a custom or practice game
+ * has none. The swing covers everything that happened between the two
+ * readings, not only the events themselves.
+ *
+ * Returns `null` when the swing is not known (`side` is null, `timesS` is
+ * empty, either reading is missing, or either is more than
+ * `GOLD_READING_MAX_GAP_S` from its event) and `0` when both readings are known
+ * and even.
+ */
+export function goldSwing(samples, side, timesS) {
+    if (side === null || timesS.length === 0)
+        return null;
+    const first = Math.min(...timesS);
+    const last = Math.max(...timesS);
+    let beforeTime = 0;
+    let beforeGold = null;
+    let afterTime = 0;
+    let afterGold = null;
+    for (const s of samples) {
+        if (!isFiniteNumber(s.gold))
+            continue;
+        if (s.videoTimeS < first) {
+            beforeTime = s.videoTimeS;
+            beforeGold = s.gold;
+        }
+        else if (s.videoTimeS > last) {
+            afterTime = s.videoTimeS;
+            afterGold = s.gold;
+            break;
+        }
+    }
+    if (beforeGold === null || afterGold === null)
+        return null;
+    if (first - beforeTime > GOLD_READING_MAX_GAP_S || afterTime - last > GOLD_READING_MAX_GAP_S) {
+        return null;
+    }
+    return afterGold - beforeGold;
+}
+/**
  * The colour of a difference: `team-blue` when we are ahead, `team-red` when we
  * are behind, `text-2` at zero or with no value. The printed sign stays, so
  * colour is never the only signal.

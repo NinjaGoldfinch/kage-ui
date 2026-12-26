@@ -4,6 +4,8 @@ import {
 	defaultMetric,
 	downsample,
 	figureTint,
+	GOLD_READING_MAX_GAP_S,
+	goldSwing,
 	graphView,
 	isOwnMetric,
 	isTeamMetric,
@@ -287,6 +289,131 @@ describe('metricAt', () => {
 		expect(metricAt(s, 'kills', 'red', 1)).toBe(2);
 		expect(metricAt(s, 'cs', 'red', 1)).toBe(3);
 		expect(metricAt(s, 'none', 'red', 1)).toBeNull();
+	});
+});
+
+describe('goldSwing', () => {
+	it('returns the difference between the readings either side of one event', () => {
+		const samples = [
+			sample({ videoTimeS: 60, gold: 200 }),
+			sample({ videoTimeS: 120, gold: 1500 })
+		];
+		expect(goldSwing(samples, 'blue', [90])).toBe(1300);
+	});
+
+	it('accepts events out of order and ignores readings between them', () => {
+		const samples = [
+			sample({ videoTimeS: 60, gold: 100 }),
+			sample({ videoTimeS: 120, gold: 400 }),
+			sample({ videoTimeS: 180, gold: 900 })
+		];
+		expect(goldSwing(samples, 'blue', [150, 80, 110])).toBe(800);
+	});
+
+	it('uses the readings either side when an event lands exactly on a reading', () => {
+		const samples = [
+			sample({ videoTimeS: 60, gold: 100 }),
+			sample({ videoTimeS: 120, gold: 400 }),
+			sample({ videoTimeS: 180, gold: 950 })
+		];
+		expect(goldSwing(samples, 'blue', [120])).toBe(850);
+	});
+
+	it('skips null, NaN and infinite readings on each side', () => {
+		const samples = [
+			sample({ videoTimeS: 60, gold: 300 }),
+			sample({ videoTimeS: 90, gold: null }),
+			sample({ videoTimeS: 95, gold: NaN }),
+			sample({ videoTimeS: 130, gold: Infinity }),
+			sample({ videoTimeS: 140, gold: null }),
+			sample({ videoTimeS: 150, gold: 1050 })
+		];
+		expect(goldSwing(samples, 'blue', [110])).toBe(750);
+	});
+
+	it('returns null when skipping a null reading pushes the next one past the gap limit', () => {
+		const beforeTooFar = [
+			sample({ videoTimeS: 10, gold: 100 }),
+			sample({ videoTimeS: 90, gold: null }),
+			sample({ videoTimeS: 150, gold: 500 })
+		];
+		expect(goldSwing(beforeTooFar, 'blue', [110])).toBeNull();
+
+		const afterTooFar = [
+			sample({ videoTimeS: 90, gold: 100 }),
+			sample({ videoTimeS: 150, gold: null }),
+			sample({ videoTimeS: 210, gold: 500 })
+		];
+		expect(goldSwing(afterTooFar, 'blue', [110])).toBeNull();
+	});
+
+	it('returns null when the swing cannot be known', () => {
+		const samples = [
+			sample({ videoTimeS: 60, gold: 100 }),
+			sample({ videoTimeS: 120, gold: 400 })
+		];
+		expect(goldSwing(samples, null, [90])).toBeNull();
+		expect(goldSwing(samples, 'blue', [])).toBeNull();
+		expect(goldSwing([], 'blue', [90])).toBeNull();
+		expect(goldSwing([sample({ videoTimeS: 120, gold: 400 })], 'blue', [90])).toBeNull();
+		expect(goldSwing([sample({ videoTimeS: 60, gold: 100 })], 'blue', [90])).toBeNull();
+		expect(
+			goldSwing(
+				[sample({ videoTimeS: 60, gold: null }), sample({ videoTimeS: 120, gold: null })],
+				'blue',
+				[90]
+			)
+		).toBeNull();
+	});
+
+	it('counts readings exactly 90 seconds away and rejects readings just over 90 seconds', () => {
+		expect(GOLD_READING_MAX_GAP_S).toBe(90);
+		expect(
+			goldSwing(
+				[sample({ videoTimeS: 10, gold: 100 }), sample({ videoTimeS: 150, gold: 400 })],
+				'blue',
+				[100]
+			)
+		).toBe(300);
+		expect(
+			goldSwing(
+				[sample({ videoTimeS: 10, gold: 100 }), sample({ videoTimeS: 150, gold: 400 })],
+				'blue',
+				[100.5]
+			)
+		).toBeNull();
+
+		expect(
+			goldSwing(
+				[sample({ videoTimeS: 60, gold: 100 }), sample({ videoTimeS: 190, gold: 400 })],
+				'blue',
+				[100]
+			)
+		).toBe(300);
+		expect(
+			goldSwing(
+				[sample({ videoTimeS: 60, gold: 100 }), sample({ videoTimeS: 190.5, gold: 400 })],
+				'blue',
+				[100]
+			)
+		).toBeNull();
+	});
+
+	it('returns 0 rather than null when both readings are known and equal', () => {
+		const samples = [
+			sample({ videoTimeS: 60, gold: 500 }),
+			sample({ videoTimeS: 120, gold: 500 })
+		];
+		expect(goldSwing(samples, 'blue', [90])).toBe(0);
+	});
+
+	it('returns a negative swing without flipping by side', () => {
+		const samples = [
+			sample({ videoTimeS: 60, gold: 800 }),
+			sample({ videoTimeS: 120, gold: -250 })
+		];
+		expect(goldSwing(samples, 'blue', [90])).toBe(-1050);
+		expect(goldSwing(samples, 'red', [90])).toBe(-1050);
 	});
 });
 
