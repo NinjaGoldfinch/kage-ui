@@ -595,3 +595,53 @@ describe('grouped cluster glyphs and accessible names', () => {
 		});
 	}
 });
+
+describe('gold swing in the accessible name', () => {
+	const swingMarkers: TimelineMarker[] = [{ kind: 'dragon', videoTimeS: 120 }];
+
+	for (const [name, extra] of [
+		['button', { onseek: () => {} }],
+		['plain mark', {}]
+	] as const) {
+		it(`appends the signed gold swing to aria-label for a ${name}`, () => {
+			const { body } = render(Timeline, {
+				props: props({
+					markers: swingMarkers,
+					samples: [
+						{ videoTimeS: 100, gold: 500, kills: null, cs: null },
+						{ videoTimeS: 150, gold: 1700, kills: null, cs: null }
+					],
+					...extra
+				})
+			});
+			const glyph = body.match(/<(button|span)[^>]*class="marker-glyph[\s\S]*?<\/\1>/)![0];
+			expect(glyph).toContain('aria-label="Dragon at 2:00; gold swing +1.2k"');
+		});
+
+		it(`appends gold swing 0 when readings are equal for a ${name}`, () => {
+			const { body } = render(Timeline, {
+				props: props({
+					markers: swingMarkers,
+					samples: [
+						{ videoTimeS: 100, gold: 1000, kills: null, cs: null },
+						{ videoTimeS: 150, gold: 1000, kills: null, cs: null }
+					],
+					...extra
+				})
+			});
+			const glyph = body.match(/<(button|span)[^>]*class="marker-glyph[\s\S]*?<\/\1>/)![0];
+			expect(glyph).toContain('aria-label="Dragon at 2:00; gold swing 0"');
+		});
+
+		it(`leaves aria-label unchanged without gold swing when null for a ${name}`, () => {
+			for (const over of [{ side: null }, { samples: [] }] as const) {
+				const { body } = render(Timeline, {
+					props: props({ markers: swingMarkers, ...over, ...extra })
+				});
+				const glyph = body.match(/<(button|span)[^>]*class="marker-glyph[\s\S]*?<\/\1>/)![0];
+				expect(glyph).toContain('aria-label="Dragon at 2:00"');
+				expect(glyph).not.toContain('gold swing');
+			}
+		});
+	}
+});

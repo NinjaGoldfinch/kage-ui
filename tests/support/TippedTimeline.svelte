@@ -2,18 +2,30 @@
 
 <script lang="ts">
 	import Timeline from '../../src/lib/components/Timeline.svelte';
+	import type { AdvantageSample, TimelineMarker } from '../../src/lib/timeline/types.js';
 	import { viewingWindow } from '../../src/lib/timeline/window.js';
 
-	const { says = 'A <b>note</b>' }: { says?: string } = $props();
+	const {
+		says = 'A <b>note</b>',
+		markers = [],
+		samples = [],
+		onseek
+	}: {
+		says?: string;
+		markers?: readonly TimelineMarker[];
+		samples?: readonly AdvantageSample[];
+		onseek?: ((videoTimeS: number) => void) | undefined;
+	} = $props();
 </script>
 
 <Timeline
-	markers={[]}
-	samples={[]}
+	{markers}
+	{samples}
 	side="blue"
 	metric="gold"
 	window={viewingWindow(0, 600, 600)}
 	currentTimeS={0}
+	{onseek}
 >
 	{#snippet layer({ showTip, hideTip })}
 		<button
